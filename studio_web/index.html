@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRPG-Replay Studio · 本地 AI 跑团导演 IDE</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span class="brand-title">TRPG-Replay Studio</span>
+      <span class="brand-tag">AI IDE</span>
+    </div>
+
+    <div class="topbar-selectors">
+      <label class="sel-group">
+        <span>工程</span>
+        <select id="projectSelect"></select>
+      </label>
+      <label class="sel-group">
+        <span>剧本</span>
+        <select id="scriptSelect"></select>
+      </label>
+    </div>
+
+    <div class="topbar-actions">
+      <div id="ttsBadge" class="status-pill offline" title="点击刷新本地 TTS 状态">
+        <span class="dot"></span>
+        <span id="ttsBadgeText">TTS 检测中...</span>
+      </div>
+      <button id="btnImportLog" class="btn btn-secondary">📋 导入海豹/QQ Log</button>
+      <button id="btnSynthAll" class="btn btn-primary">🎙️ 批量配音</button>
+      <button id="btnAuditAudio" class="btn btn-secondary">🔍 音频质检</button>
+      <button id="btnExportMp4" class="btn btn-success">🎬 导出 MP4</button>
+    </div>
+  </header>
+
+  <!-- Main Three-Pane Workspace -->
+  <main class="workspace">
+    <!-- LEFT PANE: Characters / Voices / Media -->
+    <aside class="pane pane-left">
+      <div class="pane-tabs">
+        <button class="tab-btn active" data-tab="chars">角色表</button>
+        <button class="tab-btn" data-tab="voices">音色库</button>
+        <button class="tab-btn" data-tab="media">素材库</button>
+      </div>
+
+      <div id="tab-chars" class="tab-panel active">
+        <div class="panel-toolbar">
+          <span class="muted" id="charCountLabel">0 个角色</span>
+          <button id="btnRefreshProject" class="btn-mini">↻ 刷新</button>
+        </div>
+        <div id="charList" class="card-list"></div>
+      </div>
+
+      <div id="tab-voices" class="tab-panel">
+        <div class="panel-toolbar">
+          <input id="voiceSearch" class="input-sm" type="text" placeholder="搜索音色名/标签..." />
+          <button id="btnOpenDesign" class="btn-mini btn-accent">+ 捏音色</button>
+        </div>
+        <div id="voiceList" class="card-list"></div>
+      </div>
+
+      <div id="tab-media" class="tab-panel">
+        <div class="panel-toolbar">
+          <span class="muted" id="mediaCountLabel">0 个素材</span>
+        </div>
+        <div id="mediaGrid" class="media-grid"></div>
+      </div>
+    </aside>
+
+    <!-- CENTER PANE: Visual Preview + Storyboard / Code Editor -->
+    <section class="pane pane-center">
+      <!-- Top half: Live Frame Preview -->
+      <div class="preview-bar">
+        <div class="preview-header">
+          <span class="section-title">分镜实时预览 (1080p)</span>
+          <span id="previewMeta" class="muted">点击任意台词行的「👁️」即可渲染该帧画面</span>
+          <div class="preview-controls">
+            <button id="btnRenderCurrent" class="btn-mini">👁️ 渲染当前选中行</button>
+          </div>
+        </div>
+        <div class="preview-stage">
+          <img id="previewImg" alt="预览帧" style="display:none;" />
+          <div id="previewPlaceholder" class="preview-placeholder">
+            <div>点击下方台词行右侧的 <b>👁️</b> 按钮渲染 1080p 画面</div>
+            <div class="muted" style="margin-top:6px;font-size:12px;">支持检查立绘位置、情绪自动差分、气泡字幕与背景</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom half: Storyboard / RGL Code Switcher -->
+      <div class="editor-area">
+        <div class="editor-header">
+          <div class="view-switch">
+            <button id="btnViewBoard" class="switch-btn active">可视化分镜表</button>
+            <button id="btnViewCode" class="switch-btn">RGL 源码编辑</button>
+          </div>
+          <div id="selectionInfo" class="muted">未选中台词</div>
+          <div class="editor-actions">
+            <button id="btnClearSelect" class="btn-mini" style="display:none;">清除选中</button>
+            <button id="btnSaveRgl" class="btn btn-primary btn-sm">💾 保存并校验剧本</button>
+          </div>
+        </div>
+
+        <div id="validationBanner" class="banner" style="display:none;"></div>
+
+        <!-- Visual Storyboard View -->
+        <div id="boardView" class="board-view">
+          <div id="boardRows" class="board-rows"></div>
+        </div>
+
+        <!-- RGL Code View -->
+        <div id="codeView" class="code-view" style="display:none;">
+          <textarea id="rglTextarea" spellcheck="false" placeholder="在此编辑 RGL 剧本..."></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT PANE: Built-in AI Director Copilot -->
+    <aside class="pane pane-right">
+      <div class="copilot-header">
+        <div>
+          <div class="section-title">🎬 AI 导演 Copilot</div>
+          <div id="agentModelBadge" class="muted" style="font-size:11px;">未配置模型 API</div>
+        </div>
+        <button id="btnAgentSettings" class="btn-mini">⚙️ 模型设置</button>
+      </div>
+
+      <div class="quick-prompts">
+        <button class="chip" data-prompt="请先查看当前工程和剧本，帮我把台词的悬疑节奏润色一下，并在关键转折处加上合适的 #低语 / #惊恐 / #严肃 / #吐槽 情绪标签。">✨ 智能标情绪</button>
+        <button class="chip" data-prompt="请把当前选中的台词改写得更有画面感和口语表现力，然后写回剧本。">✍️ 润色选中行</button>
+        <button class="chip" data-prompt="请对当前剧本执行音频质检，如果有吞字或静音异常就自动换 seed 重抽。">🔍 质检并修复音频</button>
+        <button class="chip" data-prompt="请帮我检查当前工程的音色配置是否贴合角色人设，并给出优化建议。">🎭 审查选角音色</button>
+      </div>
+
+      <div id="chatMessages" class="chat-messages">
+        <div class="chat-msg assistant">
+          <div class="msg-role">AI 导演</div>
+          <div class="msg-body">你好！我是内置的 TRPG 导演助手。我可以直接读写你当前打开的 <b>.rgpj</b> 工程、解析海豹/QQ Log、调整角色音色、单句重抽情绪、抽帧质检和导出 MP4。<br/><br/>提示：在中间分镜表勾选几行台词后向我发指令，我会自动聚焦处理你选中的片段！</div>
+        </div>
+      </div>
+
+      <div class="chat-input-box">
+        <div id="chatContextBar" class="chat-context-bar">当前上下文：整集剧本</div>
+        <textarea id="chatInput" rows="3" placeholder="输入导演指令，例如：把第12行林晚的情绪改成惊恐并重抽... (Ctrl+Enter 发送)"></textarea>
+        <div class="chat-send-row">
+          <button id="btnClearChat" class="btn-mini">清空对话</button>
+          <button id="btnSendChat" class="btn btn-primary btn-sm">发送指令 ↵</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Hidden Audio Player for quick preview -->
+  <audio id="globalAudio" style="display:none;"></audio>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast"></div>
+
+  <!-- MODAL 1: Import SealDice / QQ Raw Log -->
+  <div id="modalLog" class="modal-backdrop" style="display:none;">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3>📋 导入海豹骰 / QQ 原始跑团记录</h3>
+        <button class="modal-close" data-close="modalLog">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted" style="margin-bottom:8px;">
+          自动规则：括号场外话 → <code># [OOC]</code> 注释保留；海豹指令 → <code># [CMD]</code> 注释保留；骰娘检定 → 原生 <code>&lt;dice&gt;</code> 动画 + <code># [DICE]</code> 注释不读口语。
+        </p>
+        <textarea id="rawLogInput" rows="10" placeholder="直接粘贴 QQ 群聊天导出或海豹骰 Log..."></textarea>
+        <div class="modal-row" style="margin-top:8px;">
+          <label><input type="checkbox" id="chkLogTts" checked /> 对话行尾自动加 <code>{*}</code> 待合成标记</label>
+          <label><input type="checkbox" id="chkLogSplit" checked /> 超长段落自动切分（&gt;65字）</label>
+          <button id="btnRunParseLog" class="btn btn-primary btn-sm">⚡ 解析为 RGL</button>
+        </div>
+        <div id="parsedLogMeta" class="muted" style="margin:8px 0 4px;"></div>
+        <textarea id="parsedLogOutput" rows="8" placeholder="解析后的 RGL 剧本将显示在这里..."></textarea>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close="modalLog">取消</button>
+        <button id="btnApplyParsedLog" class="btn btn-success">写入当前剧本编辑器</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Voice Design Studio (声线捏脸台) -->
+  <div id="modalDesign" class="modal-backdrop" style="display:none;">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>✨ 声线捏脸台（Qwen3-TTS VoiceDesign）</h3>
+        <button class="modal-close" data-close="modalDesign">✕</button>
+      </div>
+      <div class="modal-body form-grid">
+        <label>音色 ID (英文)
+          <input id="vdId" type="text" value="custom_voice_01" />
+        </label>
+        <label>中文显示名
+          <input id="vdName" type="text" value="自定义角色" />
+        </label>
+        <label>性别
+          <select id="vdGender">
+            <option value="female">女</option>
+            <option value="male">男</option>
+            <option value="neutral">中性</option>
+          </select>
+        </label>
+        <label>年龄段
+          <select id="vdAge">
+            <option value="儿童">儿童</option>
+            <option value="少年少女">少年少女</option>
+            <option value="青年" selected>青年</option>
+            <option value="中年">中年</option>
+            <option value="老年">老年</option>
+          </select>
+        </label>
+        <label>音色质感
+          <select id="vdTimbre">
+            <option value="温润柔和">温润柔和</option>
+            <option value="清亮通透">清亮通透</option>
+            <option value="低沉磁性">低沉磁性</option>
+            <option value="沙哑粗犷">沙哑粗犷</option>
+            <option value="冷静干练">冷静干练</option>
+            <option value="甜美软萌">甜美软萌</option>
+            <option value="诡秘阴郁">诡秘阴郁</option>
+            <option value="机械电子感">机械电子感</option>
+          </select>
+        </label>
+        <label>语速 / 底色
+          <select id="vdMood">
+            <option value="悬疑低语">悬疑低语</option>
+            <option value="平静自然">平静自然</option>
+            <option value="严肃冷峻">严肃冷峻</option>
+            <option value="热情开朗">热情开朗</option>
+            <option value="温柔治愈">温柔治愈</option>
+            <option value="戏谑吐槽">戏谑吐槽</option>
+          </select>
+        </label>
+        <label>默认引擎
+          <select id="vdEngine">
+            <option value="qwen3">Qwen3-TTS (自然)</option>
+            <option value="indextts2">IndexTTS2 (强演技)</option>
+          </select>
+        </label>
+        <label>随机种子 (Seed)
+          <div style="display:flex;gap:4px;">
+            <input id="vdSeed" type="number" value="42" style="flex:1;" />
+            <button id="btnVdRandSeed" class="btn-mini">🎲</button>
+          </div>
+        </label>
+        <label>创意度 Temp (<span id="vdTempVal">0.90</span>)
+          <input id="vdTemp" type="range" min="0.3" max="1.5" step="0.05" value="0.90" />
+        </label>
+        <label>语种
+          <select id="vdLang">
+            <option value="Chinese">中文</option>
+            <option value="English">英文</option>
+            <option value="Japanese">日文</option>
+          </select>
+        </label>
+        <label class="full-span">自然语言音色指令（点选上方维度自动拼装，也可自由编辑）
+          <textarea id="vdDesc" rows="3"></textarea>
+        </label>
+        <label class="full-span">参考样本台词
+          <textarea id="vdSample" rows="2">雨声敲打着旧书店的玻璃窗，柜台上的油灯微微摇曳，仿佛在等待某位迟到的访客。</textarea>
+        </label>
+        <div id="vdStatus" class="full-span muted"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close="modalDesign">取消</button>
+        <button id="btnVdPreview" class="btn btn-secondary">▶ 仅试听抽卡</button>
+        <button id="btnVdSave" class="btn btn-success">✅ 保存到音色库</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Edit Character Voice -->
+  <div id="modalChar" class="modal-backdrop" style="display:none;">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3 id="mcTitle">编辑角色音色</h3>
+        <button class="modal-close" data-close="modalChar">✕</button>
+      </div>
+      <div class="modal-body form-grid">
+        <input id="mcName" type="hidden" />
+        <input id="mcSubtype" type="hidden" />
+        <label class="full-span">绑定本地音色
+          <select id="mcVoice"></select>
+        </label>
+        <label>合成引擎
+          <select id="mcEngine">
+            <option value="qwen3">Qwen3-TTS</option>
+            <option value="indextts2">IndexTTS2</option>
+          </select>
+        </label>
+        <label>默认情绪
+          <select id="mcEmotion">
+            <option value="neutral">平静 (neutral)</option>
+            <option value="whisper">低语 (whisper)</option>
+            <option value="panic">惊恐 (panic)</option>
+            <option value="serious">严肃 (serious)</option>
+            <option value="angry">愤怒 (angry)</option>
+            <option value="sad">悲伤 (sad)</option>
+            <option value="happy">开心 (happy)</option>
+            <option value="sarcastic">吐槽 (sarcastic)</option>
+          </select>
+        </label>
+        <label class="full-span">语速倍率 (<span id="mcSpeedVal">1.00x</span>)
+          <input id="mcSpeed" type="range" min="0.5" max="2.0" step="0.05" value="1.0" />
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close="modalChar">取消</button>
+        <button id="btnMcSave" class="btn btn-primary">保存角色配置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: AI Agent Model Settings -->
+  <div id="modalAgent" class="modal-backdrop" style="display:none;">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3>⚙️ AI 导演模型设置（OpenAI 兼容接口）</h3>
+        <button class="modal-close" data-close="modalAgent">✕</button>
+      </div>
+      <div class="modal-body form-grid">
+        <label class="full-span">Base URL（如 DeepSeek / Gemini / OpenAI / Ollama）
+          <input id="agBaseUrl" type="text" placeholder="https://api.deepseek.com/v1" />
+        </label>
+        <label class="full-span">Model 名称
+          <input id="agModel" type="text" placeholder="deepseek-chat" />
+        </label>
+        <label class="full-span">API Key（本地 Ollama 可留空；留空不覆盖已保存 Key）
+          <input id="agApiKey" type="password" placeholder="sk-..." />
+        </label>
+        <div id="agKeyHint" class="full-span muted" style="font-size:12px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close="modalAgent">取消</button>
+        <button id="btnAgSave" class="btn btn-primary">保存设置</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

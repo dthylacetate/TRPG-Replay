@@ -29,3 +29,6 @@ sample_project/audio/
 *.log
 .DS_Store
 Thumbs.db
+
+# Local studio agent API key config
+studio_server/agent_config.json

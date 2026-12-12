@@ -26,6 +26,7 @@
             <button data-action="save-current"><span>保存当前修改</span><kbd>Ctrl+S</kbd></button>
             <button data-action="save-as"><span>工程另存为...</span><kbd></kbd></button>
             <div class="menu-sep"></div>
+            <button data-action="import-template"><span>导入预设模板素材...</span><kbd></kbd></button>
             <button data-action="import-media"><span>导入图片/音频/字体素材...</span><kbd></kbd></button>
             <button data-action="import-scripts"><span>导入工程文件 (.rgl/.tsv/.txt)...</span><kbd></kbd></button>
             <button data-action="export-scripts"><span>导出工程文件到目录...</span><kbd></kbd></button>
@@ -39,6 +40,8 @@
             <div class="menu-sep"></div>
             <button data-action="synth-all"><span>一键合成当前剧本配音</span><kbd></kbd></button>
             <button data-action="audit-audio"><span>音频质量巡检 (QA)</span><kbd></kbd></button>
+            <div class="menu-sep"></div>
+            <button data-action="export-pr-xml"><span>导出 Premiere Pro 工程 (.xml)</span><kbd></kbd></button>
             <button data-action="export-mp4"><span>导出 1080p MP4 视频</span><kbd></kbd></button>
           </div>
         </div>
@@ -71,13 +74,17 @@
         <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M13.354 1.146l1.5 1.5A.5.5 0 0 1 15 3v11.5a.5.5 0 0 1-.5.5h-13a.5.5 0 0 1-.5-.5v-13a.5.5 0 0 1 .5-.5H13a.5.5 0 0 1 .354.146zM2 2v12h12V3.207L12.793 2H11v4H4V2H2zm3 0v3h5V2H5zm-1 7v5h8V9H4z"/></svg>
         <span>保存</span>
       </button>
-      <button id="btn-tb-import" class="tb-action" title="导入图片/音频/字体素材到工程">
-        <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a.5.5 0 0 1 .5.5v6.793l2.146-2.147a.5.5 0 0 1 .708.708l-3 3a.5.5 0 0 1-.708 0l-3-3a.5.5 0 1 1 .708-.708L7.5 8.293V1.5A.5.5 0 0 1 8 1zM2 11.5a.5.5 0 0 1 .5-.5h11a.5.5 0 0 1 .5.5v2a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-2zm1 .5v1.5a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V12H3z"/></svg>
-        <span>导入素材</span>
+      <button id="btn-tb-template" class="tb-action" title="从本地预设模板库导入模板素材">
+        <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h5v5H2V2zm1 1v3h3V3H3zm6-1h5v5H9V2zm1 1v3h3V3h-3zM2 9h5v5H2V9zm1 1v3h3v-3H3zm6-1h5v5H9V9zm1 1v3h3v-3h-3z"/></svg>
+        <span>模板库</span>
       </button>
       <button id="btn-tb-synth" class="tb-action" title="一键合成当前剧本配音">
         <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a2.5 2.5 0 0 0-2.5 2.5v4a2.5 2.5 0 0 0 5 0v-4A2.5 2.5 0 0 0 8 1zM6.5 3.5a1.5 1.5 0 0 1 3 0v4a1.5 1.5 0 0 1-3 0v-4z"/><path d="M4 7.5a.5.5 0 0 0-1 0 5 5 0 0 0 4.5 4.975V14H5.5a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1h-2v-1.525A5 5 0 0 0 13 7.5a.5.5 0 0 0-1 0 4 4 0 0 1-8 0z"/></svg>
         <span>合成</span>
+      </button>
+      <button id="btn-tb-prxml" class="tb-action" title="导出 Premiere Pro 工程 (.prproj.xml)">
+        <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M14 4.5V14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h7.5L14 4.5zM3 2v12h10V5h-3V2H3zm2 5h6v1H5V7zm0 3h6v1H5v-1z"/></svg>
+        <span>导出 PR</span>
       </button>
       <button id="btn-tb-export" class="tb-action tb-primary" title="导出 1080p MP4 视频">
         <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5l10 5.5-10 5.5v-11zm1 1.7v7.6L11.9 8 5 4.2z"/></svg>
@@ -152,7 +159,10 @@
             <div class="tree-header" data-toggle="tree-mediadef">
               <span class="tree-chevron">▾</span>
               <span class="tree-title">媒体库 (MediaDef)</span>
-              <span class="tree-count" id="count-mediadef">0</span>
+              <div class="tree-header-btns">
+                <button id="btn-tree-import-tpl" class="tree-mini-btn" title="导入预设模板素材">⊞</button>
+                <span class="tree-count" id="count-mediadef">0</span>
+              </div>
             </div>
             <div class="tree-children" id="tree-mediadef-list"></div>
           </div>
@@ -295,10 +305,13 @@
                 <span id="media-cat-title">媒体列表</span>
                 <div class="s3-hdr-btns">
                   <select id="media-new-type" class="mini-select" title="新增媒体子类"></select>
-                  <button id="btn-media-add" class="vsc-btn sm primary">+ 新增</button>
+                  <button id="btn-media-add" class="vsc-btn sm primary" title="新建空白媒体">+</button>
                 </div>
               </div>
               <div class="s3-list" id="media-item-list"></div>
+              <div class="s3-col-ftr">
+                <button id="btn-media-import-file" class="vsc-btn sm full" title="导入本地文件并创建当前分类媒体">导入文件到本分类...</button>
+              </div>
             </div>
             <!-- Center: Live 1080p Canvas Preview -->
             <div class="s3-preview-col">
@@ -520,6 +533,27 @@
       <div class="modal-footer">
         <button class="vsc-btn modal-close">取消</button>
         <button id="btn-np-create" class="vsc-btn primary">创建工程</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Preset Template Library (1:1 Parity with ImportIntelTemplate) -->
+  <div class="modal-backdrop hidden" id="modal-templates">
+    <div class="modal xwide">
+      <div class="modal-header">
+        <span>预设模板素材库 (本地离线 templates/)</span>
+        <button class="icon-btn sm modal-close">×</button>
+      </div>
+      <div class="tpl-layout">
+        <div class="tpl-list" id="tpl-list"></div>
+        <div class="tpl-detail" id="tpl-detail">
+          <div class="canvas-placeholder">请从左侧选择一个模板查看预览与信息</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span id="tpl-footer-hint" class="muted small" style="margin-right:auto">导入时自动复制模板素材到工程目录并重链接 @/ 路径</span>
+        <button class="vsc-btn modal-close">取消</button>
+        <button id="btn-tpl-import-confirm" class="vsc-btn primary">导入选中模板到当前工程</button>
       </div>
     </div>
   </div>

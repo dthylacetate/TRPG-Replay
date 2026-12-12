@@ -95,7 +95,7 @@ class Preference:
         'editer_colorschemes' : "monokai",
         'terminal_fontsize' : 14,
         'performance_mode'  : False,
-        'workshop_path' : '../../workshop/content/2550090/',
+        'workshop_path' : '../templates/',
         # 内置动画
         'BIA_font' : './assets/SourceHanSerifSC-Heavy.otf',
         'BIA_font_size' : 0.0521,

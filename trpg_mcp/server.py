@@ -43,8 +43,9 @@ _ORIG_CWD = os.getcwd()
 os.chdir(str(REPLAY_APP_DIR))
 with redirect_stdout(sys.stderr):
     from core.FilePaths import Filepath  # noqa: E402
-    from core.OutputType import ExportVideo, OutputMediaType  # noqa: E402
-    from core.ProjConfig import Config  # noqa: E402
+    from core.Medias import MediaObj  # noqa: E402
+    from core.OutputType import ExportVideo, ExportXML, OutputMediaType  # noqa: E402
+    from core.ProjConfig import Config, preference  # noqa: E402
     from core.ScriptParser import CharTable, MediaDef, RplGenLog  # noqa: E402
     from core.SpeechSynth import SpeechSynthesizer  # noqa: E402
     from core.TTSengines import (  # noqa: E402
@@ -845,6 +846,106 @@ def export_video(
             "mp4_path": str(mp4_path),
             "audio_path": str(audio_path) if audio_path.is_file() else None,
             "size_bytes": mp4_path.stat().st_size if mp4_path.is_file() else 0,
+            "total_frames": total_frames,
+            "fps": int(cfg.frame_rate),
+            "duration_sec": duration_sec,
+            "resolution": f"{cfg.Width}x{cfg.Height}",
+        }
+
+
+@mcp.tool()
+def export_pr_xml(
+    project_path: str,
+    script_name: str,
+    output_dir: Optional[str] = None,
+    output_name: Optional[str] = None,
+    export_srt: Optional[bool] = None,
+    force_split_clip: Optional[bool] = None,
+) -> Dict[str, Any]:
+    """Export a script as a Premiere Pro XML project (.prproj.xml) with optional SRT subtitles,
+    matching the original 回声工坊 ExportXML pipeline.
+    """
+    with _project_context(project_path) as proj_file:
+        data = _load_rgpj(proj_file)
+        logfile = data.get("logfile", {})
+        if script_name not in logfile:
+            return {
+                "ok": False,
+                "error": f"Script '{script_name}' not found. Available: {list(logfile.keys())}",
+            }
+
+        pending = _find_pending_tts_lines(logfile[script_name])
+        if pending:
+            return {
+                "ok": False,
+                "error": (
+                    f"Script has {len(pending)} unsynthesized '{{*}}' dialogue lines (e.g. {pending[:5]}). "
+                    "Run synthesize_script first before exporting Premiere Pro XML."
+                ),
+            }
+
+        out_folder = Path(output_dir).expanduser().resolve() if output_dir else (proj_file.parent / "export")
+        out_folder.mkdir(parents=True, exist_ok=True)
+        out_folder_str = str(out_folder).replace("\\", "/").rstrip("/") + "/"
+        key = (output_name or f"{proj_file.stem}_{script_name}").strip()
+        for bad in ('/', '\\', ':', '*', '?', '"', '<', '>', '|'):
+            key = key.replace(bad, '_')
+
+        old_srt = preference.export_srt
+        old_split = preference.force_split_clip
+        old_export_xml = getattr(MediaObj, "export_xml", False)
+        old_media_out = getattr(MediaObj, "output_path", "")
+        assets_dir = Path(f"{out_folder_str}{key}")
+        assets_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            if export_srt is not None:
+                preference.export_srt = bool(export_srt)
+            if force_split_clip is not None:
+                preference.force_split_clip = bool(force_split_clip)
+
+            MediaObj.export_xml = True
+            MediaObj.output_path = str(assets_dir).replace("\\", "/").rstrip("/") + "/"
+
+            cfg = Config(dict_input=data.get("config", {}))
+            cfg.execute()
+            mediadef, chartab = _build_runtime_objects(data)
+            mediadef.execute()
+            rgl = RplGenLog(dict_input=logfile[script_name])
+            rgl.execute(media_define=mediadef, char_table=chartab, config=cfg)
+
+            exporter = ExportXML(
+                rplgenlog=rgl,
+                config=cfg,
+                output_path=out_folder_str,
+                key=key,
+            )
+            flag = exporter.main()
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"Export PR XML failed: {exc}",
+                "traceback": traceback.format_exc(),
+            }
+        finally:
+            preference.export_srt = old_srt
+            preference.force_split_clip = old_split
+            MediaObj.export_xml = old_export_xml
+            MediaObj.output_path = old_media_out
+
+        xml_path = Path(f"{out_folder_str}{key}.prproj.xml")
+        main_srt = Path(f"{out_folder_str}{key}.main.srt")
+        head_srt = Path(f"{out_folder_str}{key}.head.srt")
+        total_frames = int(rgl.break_point.max())
+        duration_sec = round(total_frames / float(cfg.frame_rate), 2) if cfg.frame_rate else 0.0
+
+        return {
+            "ok": flag == 0 and xml_path.is_file() and xml_path.stat().st_size > 0,
+            "export_flag": flag,
+            "xml_path": str(xml_path),
+            "assets_dir": str(assets_dir),
+            "main_srt_path": str(main_srt) if main_srt.is_file() else None,
+            "head_srt_path": str(head_srt) if head_srt.is_file() else None,
+            "size_bytes": xml_path.stat().st_size if xml_path.is_file() else 0,
             "total_frames": total_frames,
             "fps": int(cfg.frame_rate),
             "duration_sec": duration_sec,

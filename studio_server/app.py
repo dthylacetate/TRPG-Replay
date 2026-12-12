@@ -26,6 +26,8 @@ STUDIO_WEB_DIR = REPO_ROOT / "studio_web"
 VOICES_DIR = REPO_ROOT / "voices"
 SAMPLE_DIR = REPO_ROOT / "sample_project"
 CACHE_DIR = REPO_ROOT / "cache" / "studio_previews"
+TEMPLATES_DIR = REPO_ROOT / "templates"
+INTEL_DIR = REPLAY_APP_DIR / "intel"
 
 for _p in (str(REPO_ROOT), str(REPLAY_APP_DIR)):
     if _p not in sys.path:
@@ -212,6 +214,22 @@ class ImportFilesReq(BaseModel):
     project_path: str
     file_paths: List[str]
     import_mode: str = "add"  # "add" or "replace"
+    target_type: Optional[str] = None  # Explicit MediaDef class: Bubble/Animation/Background/Text/StrokeText/Audio/BGM
+
+
+class ImportTemplateReq(BaseModel):
+    project_path: str
+    template_id: str
+    import_mode: str = "add"
+
+
+class ExportPrXmlReq(BaseModel):
+    project_path: str
+    script_name: str
+    output_dir: Optional[str] = None
+    output_name: Optional[str] = None
+    export_srt: Optional[bool] = None
+    force_split_clip: Optional[bool] = None
 
 
 class ExportFilesReq(BaseModel):
@@ -760,27 +778,51 @@ def api_import_files(req: ImportFilesReq) -> Dict[str, Any]:
                     while key in mediadef:
                         key += "_new"
                 if ext in img_exts:
-                    # Heuristic: 16:9 wide >= 1000px -> Background, else Animation
-                    mtype = "Animation"
-                    try:
-                        from PIL import Image
-                        with Image.open(dst) as im:
-                            w, h = im.size
-                            if w >= 1000 and w / max(h, 1) >= 1.5:
-                                mtype = "Background"
-                    except Exception:
-                        pass
+                    mtype = req.target_type if req.target_type in ("Background", "Animation", "Bubble", "Balloon", "DynamicBubble", "ChatWindow") else None
+                    if not mtype:
+                        mtype = "Animation"
+                        try:
+                            from PIL import Image
+                            with Image.open(dst) as im:
+                                w, h = im.size
+                                if w >= 1000 and w / max(h, 1) >= 1.5:
+                                    mtype = "Background"
+                        except Exception:
+                            pass
                     if mtype == "Background":
                         mediadef[key] = {"type": "Background", "filepath": rel_ref, "pos": [0, 0], "scale": 1.0, "label_color": "Violet"}
+                    elif mtype in ("Bubble", "Balloon", "DynamicBubble", "ChatWindow"):
+                        mediadef[key] = {
+                            "type": mtype,
+                            "filepath": rel_ref,
+                            "Main_Text": "None",
+                            "Header_Text": "None",
+                            "pos": [0, 0],
+                            "mt_pos": [100, 820],
+                            "ht_pos": [100, 760],
+                            "ht_target": "Name",
+                            "align": "left",
+                            "line_distance": 1.5,
+                            "scale": 1.0,
+                            "label_color": "Iris",
+                        }
                     else:
                         mediadef[key] = {"type": "Animation", "filepath": rel_ref, "pos": [0, 0], "scale": 1.0, "tick": 1, "loop": True, "label_color": "Caribbean"}
                     summary.append(f"导入图片素材 → {mtype} [{key}] ({rel_ref})")
                 elif ext in aud_exts:
-                    mediadef[key] = {"type": "Audio", "filepath": rel_ref, "volume": 100, "label_color": "Forest"}
-                    summary.append(f"导入音频素材 → Audio [{key}] ({rel_ref})")
+                    atype = req.target_type if req.target_type in ("Audio", "BGM") else "Audio"
+                    if atype == "BGM":
+                        mediadef[key] = {"type": "BGM", "filepath": rel_ref, "volume": 100, "loop": True, "label_color": "Forest"}
+                    else:
+                        mediadef[key] = {"type": "Audio", "filepath": rel_ref, "volume": 100, "label_color": "Forest"}
+                    summary.append(f"导入音频素材 → {atype} [{key}] ({rel_ref})")
                 else:
-                    mediadef[key] = {"type": "Text", "fontfile": rel_ref, "fontsize": 40, "color": [255, 255, 255, 255], "line_limit": 20, "label_color": "Lavender"}
-                    summary.append(f"导入字体素材 → Text [{key}] ({rel_ref})")
+                    ttype = req.target_type if req.target_type in ("Text", "StrokeText") else "Text"
+                    if ttype == "StrokeText":
+                        mediadef[key] = {"type": "StrokeText", "fontfile": rel_ref, "fontsize": 40, "color": [255, 255, 255, 255], "line_limit": 20, "edge_color": [0, 0, 0, 255], "edge_width": 2, "projection": "C", "label_color": "Lavender"}
+                    else:
+                        mediadef[key] = {"type": "Text", "fontfile": rel_ref, "fontsize": 40, "color": [255, 255, 255, 255], "line_limit": 20, "label_color": "Lavender"}
+                    summary.append(f"导入字体素材 → {ttype} [{key}] ({rel_ref})")
                 continue
 
             # Case 2: RplGen script files (.rgl / .tsv / .txt / .csv)
@@ -1290,6 +1332,175 @@ def api_preview_frame(req: PreviewFrameReq) -> Dict[str, Any]:
 @app.post("/api/export/mp4")
 def api_export_mp4(req: ExportVideoReq) -> Dict[str, Any]:
     return mcp_mod.export_video(**req.model_dump())
+
+
+@app.post("/api/export/pr_xml")
+def api_export_pr_xml(req: ExportPrXmlReq) -> Dict[str, Any]:
+    return mcp_mod.export_pr_xml(**req.model_dump())
+
+
+# ---------------------------------------------------------------------------
+# Preset Template Library Endpoints (1:1 Parity with ImportIntelTemplate)
+# ---------------------------------------------------------------------------
+
+
+def _scan_templates() -> Dict[str, Dict[str, Any]]:
+    """Scan local preset templates (`templates/`) and built-in templates (`replay_app/intel/`)."""
+    result: Dict[str, Dict[str, Any]] = {}
+    roots = [("preset", TEMPLATES_DIR), ("builtin", INTEL_DIR)]
+    for source, root in roots:
+        if not root.is_dir():
+            continue
+        for sub in sorted(root.iterdir()):
+            if not sub.is_dir():
+                continue
+            rgint = sub / "main.rgint"
+            if not rgint.is_file():
+                continue
+            try:
+                tpl = json.loads(rgint.read_text(encoding="utf-8"))
+                meta = tpl.get("meta") or {}
+                static_media = (tpl.get("media") or {}).get("static") or {}
+                tid = f"{source}__{sub.name}"
+                cover_raw = str(meta.get("cover", "")).strip()
+                cover_path = None
+                if cover_raw:
+                    cand = Path(cover_raw.replace("@", str(sub))).resolve()
+                    if cand.is_file():
+                        cover_path = str(cand)
+                if not cover_path:
+                    for cname in ("cover.jpg", "cover.png", "封面.png", "预览图.png"):
+                        c = sub / cname
+                        if c.is_file():
+                            cover_path = str(c)
+                            break
+                type_counts: Dict[str, int] = {}
+                for mv in static_media.values():
+                    if isinstance(mv, dict):
+                        mt = mv.get("type", "Other")
+                        type_counts[mt] = type_counts.get(mt, 0) + 1
+                result[tid] = {
+                    "id": tid,
+                    "folder_name": sub.name,
+                    "source": source,
+                    "dir": str(sub),
+                    "name": meta.get("name") or sub.name,
+                    "describe": meta.get("describe") or "",
+                    "author": meta.get("author") or "",
+                    "licence": meta.get("licence") or "",
+                    "cover_path": cover_path,
+                    "media_count": len(static_media),
+                    "type_counts": type_counts,
+                }
+            except Exception:
+                continue
+    return result
+
+
+@app.get("/api/templates")
+def api_list_templates() -> Dict[str, Any]:
+    templates = _scan_templates()
+    items = []
+    for tid, info in templates.items():
+        items.append(
+            {
+                "id": tid,
+                "name": info["name"],
+                "describe": info["describe"],
+                "author": info["author"],
+                "licence": info["licence"],
+                "source": info["source"],
+                "media_count": info["media_count"],
+                "type_counts": info["type_counts"],
+                "has_cover": bool(info["cover_path"]),
+                "cover_url": f"/api/templates/{tid}/cover" if info["cover_path"] else None,
+            }
+        )
+    return {"ok": True, "templates": items}
+
+
+@app.get("/api/templates/{template_id}/cover")
+def api_template_cover(template_id: str):
+    templates = _scan_templates()
+    info = templates.get(template_id)
+    if not info or not info.get("cover_path"):
+        raise HTTPException(status_code=404, detail="Template cover not found")
+    return FileResponse(info["cover_path"])
+
+
+@app.post("/api/project/import_template")
+def api_import_template(req: ImportTemplateReq) -> Dict[str, Any]:
+    """Import a preset .rgint template into a project, copying its media/ and relinking @/ paths."""
+    import copy
+
+    proj_file, data = _load_rgpj(req.project_path)
+    templates = _scan_templates()
+    info = templates.get(req.template_id)
+    if not info:
+        raise HTTPException(status_code=404, detail=f"Template '{req.template_id}' not found")
+
+    tpl_dir = Path(info["dir"])
+    rgint_path = tpl_dir / "main.rgint"
+    tpl_json = json.loads(rgint_path.read_text(encoding="utf-8"))
+    tplt_name = info["name"]
+    safe_tplt_dir = "".join(c if c not in '\\/:*?"<>|' else "_" for c in tplt_name).strip() or info["folder_name"]
+
+    # 1. Copy template media/ folder into <project_dir>/<template_name>/ (exact parity with ImportIntelTemplate)
+    src_media_dir = tpl_dir / "media"
+    dst_media_dir = proj_file.parent / safe_tplt_dir
+    if src_media_dir.is_dir():
+        if dst_media_dir.exists():
+            shutil.rmtree(dst_media_dir)
+        shutil.copytree(src_media_dir, dst_media_dir)
+
+    # 2. Deep-copy static media defs and relink '@/media/' -> '@/<safe_tplt_dir>/'
+    relative_dst = f"@/{safe_tplt_dir}/"
+    template_media = copy.deepcopy((tpl_json.get("media") or {}).get("static") or {})
+    type_path_kw = getattr(MediaDef, "type_path_keyword", {})
+
+    for _mkey, this_media in template_media.items():
+        if not isinstance(this_media, dict):
+            continue
+        mtype = this_media.get("type", "")
+        path_args = type_path_kw.get(mtype, ["filepath", "fontfile"])
+        for arg in path_args:
+            if arg not in this_media:
+                continue
+            val = this_media[arg]
+            if isinstance(val, str) and val.startswith("@/media/"):
+                this_media[arg] = relative_dst + val[8:]
+            elif isinstance(val, list):
+                this_media[arg] = [
+                    (relative_dst + item[8:]) if (isinstance(item, str) and item.startswith("@/media/")) else item
+                    for item in val
+                ]
+
+    # 3. Merge into project mediadef respecting import_mode ('add' or 'replace')
+    mediadef = data.setdefault("mediadef", {})
+    count_add = 0
+    count_rep = 0
+    for keyword, mdata in template_media.items():
+        k_new = keyword
+        if req.import_mode == "add":
+            while k_new in mediadef:
+                k_new += "_new"
+            count_add += 1
+        else:
+            if k_new in mediadef:
+                count_rep += 1
+            else:
+                count_add += 1
+        mediadef[k_new] = mdata
+
+    _save_rgpj(proj_file, data)
+    return {
+        "ok": True,
+        "template_name": tplt_name,
+        "copied_dir": str(dst_media_dir),
+        "added": count_add,
+        "replaced": count_rep,
+        "message": f"已从模板「{tplt_name}」导入 {count_add} 个媒体对象" + (f"（更新 {count_rep} 个）" if count_rep else ""),
+    }
 
 
 # ---------------------------------------------------------------------------

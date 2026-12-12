@@ -24,6 +24,9 @@ const state = {
   charSelectedSub: null,
   // Settings state
   settingsCat: "project",
+  // Templates state
+  templates: [],
+  selectedTemplateId: null,
   // Agent state
   chatMessages: [],
   agentConfig: {},
@@ -91,6 +94,7 @@ async function boot() {
   bindSettingsEvents();
   bindVoiceDesignModal();
   bindNewProjectModal();
+  bindTemplatesModal();
   bindCopilotEvents();
 
   try {
@@ -586,9 +590,35 @@ async function exportCurrentMp4() {
       body: { project_path: state.projectPath, script_name: sname },
     });
     if (!res.ok) throw new Error(res.error || "导出失败");
-    toast(`MP4 导出成功: ${res.output_path}`, "ok", 6000);
+    toast(`MP4 导出成功: ${res.mp4_path || res.output_path}`, "ok", 6000);
   } catch (e) {
     toast(`导出失败: ${e.message}`, "err", 6000);
+  }
+}
+
+async function exportCurrentPrXml() {
+  const sname = getCurrentScriptName();
+  if (!state.projectPath || !sname) return toast("请先打开一个剧本", "err");
+  let outDir = null;
+  if (hasNativeDialog()) {
+    outDir = await window.pywebview.api.pick_folder(state.projectPath);
+    if (!outDir) return; // User cancelled folder picker
+  }
+  toast(`正在导出「${sname}」Premiere Pro 工程 (.prproj.xml)...`, "info", 5000);
+  try {
+    const res = await api("/api/export/pr_xml", {
+      method: "POST",
+      body: {
+        project_path: state.projectPath,
+        script_name: sname,
+        output_dir: outDir,
+      },
+    });
+    if (!res.ok) throw new Error(res.error || "导出 PR 工程失败");
+    const extra = res.main_srt_path ? "（已同步生成 SRT 字幕）" : "";
+    toast(`PR 工程导出成功: ${res.xml_path} ${extra}`, "ok", 7000);
+  } catch (e) {
+    toast(`导出 PR 工程失败: ${e.message}`, "err", 6000);
   }
 }
 
@@ -1252,7 +1282,7 @@ async function actionSaveAs() {
   }
 }
 
-async function actionImportFiles(kind) {
+async function actionImportFiles(kind, targetType = null) {
   if (!state.projectPath) return toast("请先打开一个工程", "err");
   const files = await pickLocalFiles(kind, true);
   if (!files || !files.length) return;
@@ -1263,6 +1293,7 @@ async function actionImportFiles(kind) {
         project_path: state.projectPath,
         file_paths: files,
         import_mode: state.preferences["Edit.import_mode"] || "add",
+        target_type: targetType,
       },
     });
     await loadProject(state.projectPath, true);
@@ -1308,6 +1339,7 @@ function dispatchAction(act) {
     case "open-project": actionOpenProject(); break;
     case "save-current": actionSaveCurrent(); break;
     case "save-as": actionSaveAs(); break;
+    case "import-template": openTemplatesModal(); break;
     case "import-media": actionImportFiles("media"); break;
     case "import-scripts": actionImportFiles("scripts"); break;
     case "export-scripts": actionExportFiles(); break;
@@ -1316,6 +1348,7 @@ function dispatchAction(act) {
     case "open-log-parser": switchSidebar("logparser"); break;
     case "synth-all": synthesizeCurrentScript(); break;
     case "audit-audio": auditCurrentScript(); break;
+    case "export-pr-xml": exportCurrentPrXml(); break;
     case "export-mp4": exportCurrentMp4(); break;
     case "toggle-sidebar": toggleSidebar(); break;
     case "toggle-bottom": toggleBottomPanel(); break;
@@ -1343,8 +1376,9 @@ function bindMenus() {
 
   $("project-select").onchange = (e) => loadProject(e.target.value);
   $("btn-tb-save").onclick = () => actionSaveCurrent();
-  $("btn-tb-import").onclick = () => actionImportFiles("media");
+  $("btn-tb-template").onclick = () => openTemplatesModal();
   $("btn-tb-synth").onclick = () => synthesizeCurrentScript();
+  $("btn-tb-prxml").onclick = () => exportCurrentPrXml();
   $("btn-tb-export").onclick = () => exportCurrentMp4();
 }
 
@@ -1426,6 +1460,12 @@ function bindSidebarEvents() {
       $(hdr.dataset.toggle).classList.toggle("open");
     };
   });
+
+  // Import preset template from MediaDef tree header
+  $("btn-tree-import-tpl").onclick = (e) => {
+    e.stopPropagation();
+    openTemplatesModal();
+  };
 
   // Add Character
   $("btn-add-char").onclick = async (e) => {
@@ -1614,6 +1654,16 @@ function bindMediaEvents() {
       toast(`重命名失败: ${e.message}`, "err");
     }
   };
+  $("btn-media-import-file").onclick = async () => {
+    const tab = getActiveTab();
+    if (!tab || tab.kind !== "media") return;
+    if (tab.key === "Pos") {
+      return toast("位置类对象无需外部文件，请直接点击右上角「+」新建", "info");
+    }
+    const kindMap = { Text: "font", Bubble: "image", Animation: "image", Background: "image", Audio: "audio" };
+    const mtype = $("media-new-type").value;
+    await actionImportFiles(kindMap[tab.key] || "media", mtype);
+  };
   $("btn-media-delete").onclick = async () => {
     const tab = getActiveTab();
     if (!tab || tab.kind !== "media" || !state.mediaSelectedKey) return;
@@ -1797,6 +1847,84 @@ function bindNewProjectModal() {
       toast(`创建工程失败: ${e.message}`, "err");
     }
   };
+}
+
+function bindTemplatesModal() {
+  $("btn-tpl-import-confirm").onclick = async () => {
+    if (!state.projectPath) return toast("请先打开一个工程", "err");
+    if (!state.selectedTemplateId) return toast("请先在左侧选择一个模板", "err");
+    toast("正在复制模板素材并重链接路径...");
+    try {
+      const res = await api("/api/project/import_template", {
+        method: "POST",
+        body: {
+          project_path: state.projectPath,
+          template_id: state.selectedTemplateId,
+          import_mode: state.preferences["Edit.import_mode"] || "add",
+        },
+      });
+      $("modal-templates").classList.add("hidden");
+      await loadProject(state.projectPath, true);
+      toast(res.message || "模板导入成功", "ok", 5000);
+    } catch (e) {
+      toast(`模板导入失败: ${e.message}`, "err", 5000);
+    }
+  };
+}
+
+async function openTemplatesModal() {
+  if (!state.projectPath) return toast("请先打开或新建一个工程再导入模板", "err");
+  $("modal-templates").classList.remove("hidden");
+  $("tpl-list").innerHTML = `<div class="canvas-placeholder">正在扫描本地模板库...</div>`;
+  try {
+    const res = await api("/api/templates");
+    state.templates = res.templates || [];
+    if (!state.templates.length) {
+      $("tpl-list").innerHTML = `<div class="canvas-placeholder">未找到本地模板（请将 .rgint 模板放入 templates/ 目录）</div>`;
+      return;
+    }
+    state.selectedTemplateId = state.templates[0].id;
+    renderTemplatesModal();
+  } catch (e) {
+    $("tpl-list").innerHTML = `<div class="canvas-placeholder">加载失败: ${esc(e.message)}</div>`;
+  }
+}
+
+function renderTemplatesModal() {
+  const listEl = $("tpl-list");
+  listEl.innerHTML = "";
+  for (const t of state.templates) {
+    const div = document.createElement("div");
+    div.className = `tpl-item ${t.id === state.selectedTemplateId ? "active" : ""}`;
+    div.innerHTML = `
+      <div class="tpl-item-name">${esc(t.name)}</div>
+      <div class="tpl-item-sub">${t.source === "builtin" ? "内置" : "预设"} · ${t.media_count} 个媒体</div>
+    `;
+    div.onclick = () => {
+      state.selectedTemplateId = t.id;
+      renderTemplatesModal();
+    };
+    listEl.appendChild(div);
+  }
+  const cur = state.templates.find((x) => x.id === state.selectedTemplateId);
+  const det = $("tpl-detail");
+  if (!cur) {
+    det.innerHTML = `<div class="canvas-placeholder">请选择一个模板</div>`;
+    return;
+  }
+  const tagsHtml = Object.entries(cur.type_counts || {})
+    .map(([k, v]) => `<span class="tpl-tag">${esc(k)}: ${v}</span>`)
+    .join("");
+  det.innerHTML = `
+    ${cur.cover_url ? `<img class="tpl-cover" src="${cur.cover_url}" alt="${esc(cur.name)}" />` : ""}
+    <div class="tpl-meta-grid">
+      <div class="tpl-meta-k">模板名</div><div><strong>${esc(cur.name)}</strong></div>
+      <div class="tpl-meta-k">简介</div><div>${esc(cur.describe || "无")}</div>
+      <div class="tpl-meta-k">作者</div><div>${esc(cur.author || "未知")}</div>
+      <div class="tpl-meta-k">授权</div><div>${esc(cur.licence || "无")}</div>
+    </div>
+    <div class="tpl-tags">${tagsHtml}</div>
+  `;
 }
 
 // =========================================================================

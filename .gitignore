@@ -17,6 +17,7 @@ bin/
 # Local model checkpoints & TTS cache (too large for git)
 models/
 cache/
+templates/
 
 # Voice audio files (keep yaml configs, ignore large wavs by default — remove line below if you want to version voices)
 voices/**/*.wav
@@ -26,6 +27,7 @@ voices/**/*.wav
 output/
 sample_project/audio/
 *.mp4
+*.prproj.xml
 *.log
 .DS_Store
 Thumbs.db

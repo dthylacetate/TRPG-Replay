@@ -585,7 +585,7 @@ async function auditCurrentScript() {
     if (!issues.length) {
       toast(`质检通过：共检查 ${res.checked || 0} 句，全部正常！`, "ok", 4500);
     } else {
-      toast(`发现 ${issues.length} 处异常（可在 AI Copilot 中一键修复）`, "err", 5000);
+      toast(`发现 ${issues.length} 处异常（可在 Agent 面板中一键修复）`, "err", 5000);
     }
   } catch (e) {
     toast(`质检失败: ${e.message}`, "err");
@@ -1433,7 +1433,7 @@ function renderSettingsView() {
     bia: "内置动画与骰子 (Built-in Animation)",
     edit: "编辑器与导入行为 (Edit & System)",
     export: "预览与视频导出 (Preview & Export)",
-    ai: "AI 导演助手 (OpenAI Compatible Copilot)",
+    ai: "Agent 配置 (OpenAI Compatible LLM)",
   };
   $("settings-cat-title").textContent = titles[state.settingsCat] || "设置";
   const body = $("settings-body");
@@ -2557,7 +2557,7 @@ function appendChatMessage(role, text, traces = []) {
   for (const t of traces || []) {
     traceHtml += `<div class="tool-trace">↳ ${esc(t.tool)}(${esc(JSON.stringify(t.arguments || {}))})</div>`;
   }
-  div.innerHTML = `<div class="msg-role">${role === "user" ? "YOU" : "COPILOT"}</div><div class="msg-body">${esc(text)}</div>${traceHtml}`;
+  div.innerHTML = `<div class="msg-role">${role === "user" ? "YOU" : "AGENT"}</div><div class="msg-body">${esc(text)}</div>${traceHtml}`;
   box.appendChild(div);
   box.scrollTop = box.scrollHeight;
 }

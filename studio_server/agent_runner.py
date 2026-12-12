@@ -51,7 +51,7 @@ def save_agent_config(new_cfg: Dict[str, Any]) -> Dict[str, Any]:
 
 def _load_director_prompt() -> str:
     base = (
-        "你是 TRPG-Replay Studio 内置的 AI 跑团导演助手。你可以直接调用工具操作用户当前打开的 .rgpj 工程。\n"
+        "你是 TRPG-Replay Studio 内置的 Agent。你可以直接调用工具操作用户当前打开的 .rgpj 工程。\n"
         "请用简洁、清晰的中文回复用户，修改剧本或音频后简要总结改动内容。\n"
     )
     extra = ""

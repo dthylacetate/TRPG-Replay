@@ -50,7 +50,7 @@
           <div class="menu-dropdown">
             <button data-action="toggle-sidebar"><span>切换左侧资源管理器</span><kbd>Ctrl+B</kbd></button>
             <button data-action="toggle-bottom"><span>切换底部单帧预览面板</span><kbd>Ctrl+J</kbd></button>
-            <button data-action="toggle-copilot"><span>切换右侧 AI Copilot</span><kbd></kbd></button>
+            <button data-action="toggle-copilot"><span>切换右侧 Agent 面板</span><kbd></kbd></button>
             <div class="menu-sep"></div>
             <button data-action="open-settings"><span>打开全部设置...</span><kbd>Ctrl+,</kbd></button>
           </div>
@@ -106,7 +106,7 @@
       <button id="btn-toggle-bottom" class="icon-btn active" title="切换底部预览面板 (Ctrl+J)">
         <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v12H2V2zm1 1v6h10V3H3zm0 7v3h10v-3H3z"/></svg>
       </button>
-      <button id="btn-toggle-copilot" class="icon-btn active" title="切换右侧 AI Copilot">
+      <button id="btn-toggle-copilot" class="icon-btn active" title="切换右侧 Agent 面板">
         <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v12H2V2zm1 1v10h6V3H3zm7 0v10h3V3h-3z"/></svg>
       </button>
     </div>
@@ -424,7 +424,7 @@
               <button class="snav-item" data-scat="bia">内置动画与骰子 (BIA)</button>
               <button class="snav-item" data-scat="edit">编辑器与导入 (Edit)</button>
               <button class="snav-item" data-scat="export">预览与视频导出 (Export)</button>
-              <button class="snav-item" data-scat="ai">AI 导演助手 (Copilot)</button>
+              <button class="snav-item" data-scat="ai">Agent 配置 (LLM)</button>
             </div>
             <div class="settings-content">
               <div class="settings-hdr">
@@ -478,7 +478,7 @@
     <!-- 4. Right Auxiliary Bar (AI Copilot, 330px) -->
     <aside class="copilot-pane" id="copilot-pane">
       <div class="side-header">
-        <span>AI COPILOT</span>
+        <span>AGENT</span>
         <div class="side-actions">
           <button id="btn-clear-chat" class="icon-btn sm" title="清空会话">
             <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M10 3h3v1h-1v9l-1 1H4l-1-1V4H2V3h3V2a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1zM9 2H6v1h3V2zM4 13h7V4H4v9zm2-8H5v7h1V5zm2 0H7v7h1V5zm2 0H9v7h1V5z"/></svg>
@@ -491,7 +491,7 @@
 
       <div class="chat-messages" id="chat-messages">
         <div class="chat-msg assistant">
-          <div class="msg-role">COPILOT</div>
+          <div class="msg-role">AGENT</div>
           <div class="msg-body">已接入 17 个回声工坊 MCP 工具与完整 RGL 指令集。可直接下达指令：
 • 标注情绪标签或修改角色差分
 • 批量合成配音并自动质检重抽
@@ -502,7 +502,7 @@
 
       <div class="chat-input-box">
         <div class="chat-context-bar" id="chat-context-bar"></div>
-        <textarea id="chat-input" rows="3" placeholder="输入导演指令... (Enter 发送, Shift+Enter 换行)"></textarea>
+        <textarea id="chat-input" rows="3" placeholder="向 Agent 下达指令... (Enter 发送, Shift+Enter 换行)"></textarea>
         <div class="chat-footer">
           <span class="chat-hint" id="chat-model-hint">未配置模型</span>
           <button id="btn-send-chat" class="vsc-btn sm primary">发送</button>

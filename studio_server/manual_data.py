@@ -139,16 +139,16 @@ OPERATION_GUIDES: List[Dict[str, Any]] = [
         ],
     },
     {
-        "id": "copilot",
-        "title": "6. AI Copilot 助手与快捷键",
-        "tag": "AI 辅助",
-        "summary": "在右侧 Copilot 面板用自然语言让 AI 帮你改剧本、标情绪、查错、合成或渲染预览。",
+        "id": "agent",
+        "title": "6. 内置 Agent 与快捷键",
+        "tag": "Agent",
+        "summary": "在右侧 Agent 面板用自然语言让 Agent 帮你改剧本、标情绪、查错、合成或渲染预览。",
         "sections": [
             {
-                "heading": "Copilot 可以直接调用 17 个本地 MCP 工具",
+                "heading": "Agent 可以直接调用 17 个本地 MCP 工具",
                 "bullets": [
                     "你可以直接说：「帮我把第 5 到 15 行加上合适的情绪标签」「给 KP 换一个沉稳的男声」「检查剧本有没有语法错误并渲染第 8 帧看看」。",
-                    "在「设置 -> AI Copilot」中填写任意兼容 OpenAI 接口的 Base URL / API Key / Model 即可启用。",
+                    "在「设置 -> Agent 配置」中填写任意兼容 OpenAI 接口的 Base URL / API Key / Model 即可启用。",
                 ],
             },
             {

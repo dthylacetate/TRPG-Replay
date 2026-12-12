@@ -11,3 +11,4 @@ chlorophyll==0.3.1
 pinyin==0.4.0
 emoji==2.14.1
 requests>=2.31.0
+audioop-lts; python_version >= "3.13"

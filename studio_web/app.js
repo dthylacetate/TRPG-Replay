@@ -1,4 +1,4 @@
-// TRPG-Replay Studio Web IDE Frontend Logic (Zero-build pure ES JS)
+// TRPG-Replay Studio — VS Code Dark Modern Desktop IDE Frontend
 
 const state = {
   projects: [],
@@ -8,6 +8,7 @@ const state = {
   voices: [],
   selectedLines: new Set(),
   chatHistory: [],
+  activeSide: 'chars',
 };
 
 const EMOTION_OPTIONS = [
@@ -21,6 +22,13 @@ const EMOTION_OPTIONS = [
   ['sarcastic', '吐槽'],
 ];
 
+const SVG = {
+  play: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 3.5l8 4.5-8 4.5v-9z"/></svg>',
+  reroll: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M13.45 5.6A5.5 5.5 0 0 0 3.1 6.5H2a6.5 6.5 0 0 1 12.16-1.6l.84-.84V7.5h-3.44l1.89-1.9zM2.55 10.4a5.5 5.5 0 0 0 10.35-.9H14a6.5 6.5 0 0 1-12.16 1.6l-.84.84V8.5h3.44l-1.89 1.9z"/></svg>',
+  eye: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 3.5C4.5 3.5 1.8 6 1 8c.8 2 3.5 4.5 7 4.5s6.2-2.5 7-4.5c-.8-2-3.5-4.5-7-4.5zm0 7.3A2.8 2.8 0 1 1 8 5.2a2.8 2.8 0 0 1 0 5.6zm0-4.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z"/></svg>',
+  edit: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M13.23 1h-1.46L3.52 9.25l-.16.22L1 13.59 2.41 15l4.12-2.36.22-.16L15 4.23V2.77L13.23 1zM2.41 13.59l1.51-3 1.45 1.45-2.96 1.55zm3.83-2.06L4.47 9.76l8-8 1.77 1.77-8 8z"/></svg>',
+};
+
 const $ = (id) => document.getElementById(id);
 
 function showToast(msg, ms = 2600) {
@@ -33,13 +41,8 @@ function showToast(msg, ms = 2600) {
 
 function showBanner(type, text) {
   const b = $('validationBanner');
-  if (!text) {
-    b.style.display = 'none';
-    return;
-  }
-  b.className = `banner ${type}`;
-  b.textContent = text;
-  b.style.display = 'block';
+  b.className = `bc-status ${type || ''}`;
+  b.textContent = text || '';
 }
 
 async function apiJson(url, opts = {}) {
@@ -63,14 +66,23 @@ async function apiJson(url, opts = {}) {
 function playAudioUrl(url) {
   const au = $('globalAudio');
   au.src = url + (url.includes('?') ? '&' : '?') + '_t=' + Date.now();
-  au.play().catch((e) => showToast('播放音频失败：' + e.message));
+  au.play().catch((e) => showToast('音频播放失败：' + e.message));
 }
 
 function openModal(id) { $(id).style.display = 'flex'; }
 function closeModal(id) { $(id).style.display = 'none'; }
 
+function syncCodeGutter() {
+  const ta = $('rglTextarea');
+  const lines = (ta.value || '').split('\n').length;
+  let out = '';
+  for (let i = 1; i <= lines; i++) out += i + '\n';
+  $('codeGutter').textContent = out;
+  $('codeGutter').scrollTop = ta.scrollTop;
+}
+
 // ---------------------------------------------------------------------------
-// Init & Polling
+// Init
 // ---------------------------------------------------------------------------
 
 async function init() {
@@ -90,18 +102,18 @@ async function refreshTtsStatus() {
   try {
     const res = await apiJson('/api/tts/status');
     if (res.online) {
-      pill.className = 'status-pill online';
+      pill.className = 'sb-item clickable online';
       const h = res.health || {};
-      const eng = h.active_engine || '待机';
+      const eng = h.active_engine || 'idle';
       const vram = h.vram_allocated_mb != null ? `${Math.round(h.vram_allocated_mb)}MB` : '';
-      txt.textContent = `TTS 在线 · ${eng}${vram ? ' · ' + vram : ''}`;
+      txt.textContent = `TTS: ${eng}${vram ? ' · ' + vram : ''}`;
     } else {
-      pill.className = 'status-pill offline';
-      txt.textContent = 'TTS 离线（点击重试）';
+      pill.className = 'sb-item clickable offline';
+      txt.textContent = 'TTS: offline';
     }
   } catch {
-    pill.className = 'status-pill offline';
-    txt.textContent = 'TTS 离线';
+    pill.className = 'sb-item clickable offline';
+    txt.textContent = 'TTS: offline';
   }
 }
 
@@ -154,49 +166,50 @@ async function loadProject(path, keepScript = null) {
   }
   if (state.currentScriptName) ssel.value = state.currentScriptName;
 
+  $('bcProject').textContent = (data.config && data.config.Name) || path.split(/[\\/]/).pop();
   renderCharList();
   renderMediaGrid();
   renderCurrentScript();
 }
 
 // ---------------------------------------------------------------------------
-// Left Pane Renderers
+// Left Sidebar Renderers (VS Code Explorer Style)
 // ---------------------------------------------------------------------------
 
 function resolveAnimFile(animName) {
   const md = (state.projectData && state.projectData.mediadef) || {};
   const obj = md[animName];
-  if (obj && obj.filepath) return obj.filepath;
-  return null;
+  return (obj && obj.filepath) ? obj.filepath : null;
 }
 
 function renderCharList() {
   const container = $('charList');
   const ct = (state.projectData && state.projectData.chartab) || {};
   const keys = Object.keys(ct);
-  $('charCountLabel').textContent = `${keys.length} 个角色/差分`;
+  $('charCountLabel').textContent = String(keys.length);
   container.innerHTML = '';
 
   for (const key of keys) {
     const c = ct[key];
     const animRef = resolveAnimFile(c.Animation);
-    const card = document.createElement('div');
-    card.className = 'item-card';
-
+    const row = document.createElement('div');
+    row.className = 'tree-row';
     const imgHtml = animRef
-      ? `<img class="char-avatar" src="/api/media?project_path=${encodeURIComponent(state.currentProjectPath)}&ref=${encodeURIComponent(animRef)}" />`
-      : `<div class="char-avatar" style="display:flex;align-items:center;justify-content:center;color:#7b88a1;font-size:11px;">无图</div>`;
+      ? `<img class="tree-avatar" src="/api/media?project_path=${encodeURIComponent(state.currentProjectPath)}&ref=${encodeURIComponent(animRef)}" />`
+      : `<div class="tree-avatar"></div>`;
 
-    card.innerHTML = `
+    row.innerHTML = `
       ${imgHtml}
-      <div class="item-info">
-        <div class="item-title">${escapeHtml(c.Name)}${c.Subtype && c.Subtype !== 'default' ? ` <span class="muted">.${escapeHtml(c.Subtype)}</span>` : ''}</div>
-        <div class="item-sub">${escapeHtml(c.Voice || 'NA')}</div>
+      <div class="tree-info">
+        <div class="tree-title">${escapeHtml(c.Name)}${c.Subtype && c.Subtype !== 'default' ? `<span class="muted-xs">.${escapeHtml(c.Subtype)}</span>` : ''}</div>
+        <div class="tree-sub">${escapeHtml(c.Voice || 'NA')}</div>
       </div>
-      <button class="btn-mini" data-edit-char="${escapeAttr(key)}">配置</button>
+      <div class="tree-row-actions">
+        <button class="icon-btn-sm" data-edit="${escapeAttr(key)}" title="编辑角色音色">${SVG.edit}</button>
+      </div>
     `;
-    card.querySelector('[data-edit-char]').onclick = () => openCharModal(c);
-    container.appendChild(card);
+    row.querySelector('[data-edit]').onclick = () => openCharModal(c);
+    container.appendChild(row);
   }
 }
 
@@ -212,19 +225,19 @@ function renderVoiceList() {
   });
 
   for (const v of filtered) {
-    const card = document.createElement('div');
-    card.className = 'item-card';
-    card.style.alignItems = 'flex-start';
-    card.innerHTML = `
-      <div class="item-info">
-        <div class="item-title">${escapeHtml(v.name || v.id)} <span class="muted" style="font-weight:400;">(${escapeHtml(v.id)})</span></div>
-        <div class="item-desc">${escapeHtml(v.description || '')}</div>
-        <div class="item-sub">${(v.tags || []).map((t) => '#' + escapeHtml(t)).join(' ')}</div>
+    const row = document.createElement('div');
+    row.className = 'tree-row';
+    row.innerHTML = `
+      <div class="tree-info">
+        <div class="tree-title">${escapeHtml(v.name || v.id)} <span class="muted-xs">${escapeHtml(v.id)}</span></div>
+        <div class="tree-sub" title="${escapeAttr(v.description || '')}">${escapeHtml(v.description || (v.tags || []).join(', '))}</div>
       </div>
-      <button class="btn-mini" title="试听原声">▶</button>
+      <div class="tree-row-actions">
+        <button class="icon-btn-sm" title="试听原声">${SVG.play}</button>
+      </div>
     `;
-    card.querySelector('button').onclick = () => playAudioUrl(`/api/voices/${encodeURIComponent(v.id)}/ref`);
-    container.appendChild(card);
+    row.querySelector('button').onclick = () => playAudioUrl(`/api/voices/${encodeURIComponent(v.id)}/ref`);
+    container.appendChild(row);
   }
 }
 
@@ -232,139 +245,138 @@ function renderMediaGrid() {
   const grid = $('mediaGrid');
   const md = (state.projectData && state.projectData.mediadef) || {};
   const entries = Object.entries(md).filter(([, v]) => v && v.filepath && /\.(png|jpg|jpeg|webp|gif)$/i.test(v.filepath));
-  $('mediaCountLabel').textContent = `${entries.length} 个图像素材`;
+  $('mediaCountLabel').textContent = String(entries.length);
   grid.innerHTML = '';
 
   for (const [name, obj] of entries) {
-    const card = document.createElement('div');
-    card.className = 'media-card';
+    const item = document.createElement('div');
+    item.className = 'asset-item';
     const src = `/api/media?project_path=${encodeURIComponent(state.currentProjectPath)}&ref=${encodeURIComponent(obj.filepath)}`;
-    card.innerHTML = `
-      <img class="media-thumb" src="${src}" loading="lazy" />
-      <div class="media-name" title="${escapeAttr(name)}">${escapeHtml(name)}</div>
+    item.innerHTML = `
+      <img class="asset-thumb" src="${src}" loading="lazy" />
+      <div class="asset-name" title="${escapeAttr(name)}">${escapeHtml(name)}</div>
     `;
-    grid.appendChild(card);
+    grid.appendChild(item);
   }
 }
 
 // ---------------------------------------------------------------------------
-// Center Pane: Storyboard & RGL Code
+// Center Editor: Dense Storyboard + Code Gutter
 // ---------------------------------------------------------------------------
 
 function renderCurrentScript() {
   const sname = state.currentScriptName;
+  $('bcScript').textContent = sname || '-';
   const sdata = sname && state.projectData?.scripts?.[sname];
   if (!sdata) {
-    $('boardRows').innerHTML = '<div class="muted" style="padding:16px;">当前工程没有剧本。</div>';
+    $('boardRows').innerHTML = '<div class="muted-xs" style="padding:16px;">当前工程无剧本</div>';
     $('rglTextarea').value = '';
+    syncCodeGutter();
+    $('sbStats').textContent = '0 行';
     return;
   }
 
   $('rglTextarea').value = sdata.rgl_text || '';
+  syncCodeGutter();
+
   const container = $('boardRows');
   container.innerHTML = '';
+  let dialogCount = 0;
 
   for (const row of sdata.rows || []) {
     if (row.type === 'blank') continue;
-    const card = document.createElement('div');
+    const el = document.createElement('div');
     const isSel = state.selectedLines.has(row.index);
-    card.className = `row-card type-${row.type === 'dialog' ? 'dialog' : row.type === 'comment' ? 'comment' : row.type === 'dice' ? 'dice' : 'meta'}${isSel ? ' selected' : ''}`;
+    const tClass = row.type === 'dialog' ? 'dialog' : row.type === 'comment' ? 'comment' : row.type === 'dice' ? 'dice' : 'meta';
+    el.className = `sb-row type-${tClass}${isSel ? ' selected' : ''}`;
 
     if (row.type === 'dialog') {
+      dialogCount++;
       const emoOpts = EMOTION_OPTIONS.map(
         ([k, lbl]) => `<option value="${k}" ${row.emotion === k || row.emotion === lbl ? 'selected' : ''}>${lbl}</option>`
       ).join('');
       const hasAudio = Boolean(row.audio_ref);
-      const badgeHtml = row.pending_tts
-        ? `<span class="badge-pending">待合成</span>`
+      const tagHtml = row.pending_tts
+        ? `<span class="tag-pill tag-pending">{*}</span>`
         : hasAudio
-          ? `<span class="badge-dur">${row.duration ?? '?'}s</span>`
-          : `<span class="muted" style="font-size:10px;">无配音</span>`;
+          ? `<span class="tag-pill tag-dur">${row.duration ?? '?'}s</span>`
+          : `<span class="muted-xs">silent</span>`;
 
-      card.innerHTML = `
+      el.innerHTML = `
         <input type="checkbox" class="row-chk" ${isSel ? 'checked' : ''} />
-        <span class="row-idx">#${row.index}</span>
+        <span class="row-idx">${row.index}</span>
         <span class="row-speaker" title="${escapeAttr(row.speaker + '.' + row.subtype)}">${escapeHtml(row.speaker)}${row.subtype && row.subtype !== 'default' ? '.' + escapeHtml(row.subtype) : ''}</span>
         <select class="row-emo">${emoOpts}</select>
         <div class="row-text">${escapeHtml(row.content)}</div>
         <div class="row-ops">
-          ${badgeHtml}
-          ${hasAudio ? `<button class="btn-mini btn-play" title="播放本句语音">▶</button>` : ''}
-          <button class="btn-mini btn-reroll" title="按当前情绪换新 Seed 单句重抽">🎲</button>
-          <button class="btn-mini btn-preview" title="渲染此行 1080p 预览帧">👁️</button>
+          ${tagHtml}
+          ${hasAudio ? `<button class="icon-btn-sm btn-play" title="播放本句音频">${SVG.play}</button>` : ''}
+          <button class="icon-btn-sm btn-reroll" title="按当前情绪换新 Seed 重抽">${SVG.reroll}</button>
+          <button class="icon-btn-sm btn-preview" title="渲染此行 1080p 预览帧">${SVG.eye}</button>
         </div>
       `;
 
-      card.querySelector('.row-chk').onchange = (e) => {
+      el.querySelector('.row-chk').onchange = (e) => {
         if (e.target.checked) state.selectedLines.add(row.index);
         else state.selectedLines.delete(row.index);
-        card.classList.toggle('selected', e.target.checked);
+        el.classList.toggle('selected', e.target.checked);
         updateSelectionUI();
       };
 
-      const playBtn = card.querySelector('.btn-play');
+      const playBtn = el.querySelector('.btn-play');
       if (playBtn) {
         playBtn.onclick = () => {
-          const url = `/api/media?project_path=${encodeURIComponent(state.currentProjectPath)}&ref=${encodeURIComponent(row.audio_ref)}`;
-          playAudioUrl(url);
+          playAudioUrl(`/api/media?project_path=${encodeURIComponent(state.currentProjectPath)}&ref=${encodeURIComponent(row.audio_ref)}`);
         };
       }
-
-      card.querySelector('.btn-reroll').onclick = async () => {
-        const newEmo = card.querySelector('.row-emo').value;
-        await rerollSingleLine(row.index, newEmo);
-      };
-
-      card.querySelector('.btn-preview').onclick = () => renderPreviewFrame(row.index);
+      el.querySelector('.btn-reroll').onclick = () => rerollSingleLine(row.index, el.querySelector('.row-emo').value);
+      el.querySelector('.btn-preview').onclick = () => renderPreviewFrame(row.index);
     } else if (row.type === 'comment') {
-      card.innerHTML = `
-        <span class="row-idx">#${row.index}</span>
-        <div class="row-text"># ${escapeHtml(row.content || '')}</div>
-      `;
+      el.innerHTML = `<span class="row-idx">${row.index}</span><div class="row-text" style="color:var(--vsc-comment);"># ${escapeHtml(row.content || '')}</div>`;
     } else if (row.type === 'dice') {
       const ds = Object.values(row.dice_set || {})
-        .map((d) => `${d.content}: D${d.dicemax}=${d.face}${d.check != null ? '/' + d.check : ''}`)
-        .join(' | ');
-      card.innerHTML = `
-        <span class="row-idx">#${row.index}</span>
-        <span class="row-speaker" style="color:#fcd34d;">🎲 骰子动画</span>
-        <div class="row-text">${escapeHtml(ds)}</div>
-        <button class="btn-mini btn-preview">👁️</button>
+        .map((d) => `${d.content}  D${d.dicemax}=${d.face}${d.check != null ? '/' + d.check : ''}`)
+        .join('  |  ');
+      el.innerHTML = `
+        <span class="row-idx">${row.index}</span>
+        <span class="tag-pill tag-dice">DICE</span>
+        <div class="row-text" style="font-family:var(--font-mono);color:#dcdcaa;">${escapeHtml(ds)}</div>
+        <div class="row-ops"><button class="icon-btn-sm btn-preview" title="预览骰子帧">${SVG.eye}</button></div>
       `;
-      card.querySelector('.btn-preview').onclick = () => renderPreviewFrame(row.index);
+      el.querySelector('.btn-preview').onclick = () => renderPreviewFrame(row.index);
     } else {
-      const label = row.type === 'background' ? `🖼️ 切换背景：${row.target}` :
-        row.type === 'music' ? `🎵 BGM：${row.target}` :
-        row.type === 'wait' ? `⏱️ 停顿 ${row.time} 帧` : `${row.type}`;
-      card.innerHTML = `
-        <span class="row-idx">#${row.index}</span>
-        <div class="row-text" style="color:#67e8f9;">${escapeHtml(label)}</div>
-      `;
+      const label = row.type === 'background' ? `<background>: ${row.target}` :
+        row.type === 'music' ? `<BGM>: ${row.target}` :
+        row.type === 'wait' ? `<wait>: ${row.time}` : `<${row.type}>`;
+      el.innerHTML = `<span class="row-idx">${row.index}</span><div class="row-text" style="color:var(--vsc-keyword);">${escapeHtml(label)}</div>`;
     }
-    container.appendChild(card);
+    container.appendChild(el);
   }
+  $('sbStats').textContent = `${dialogCount} 句台词 · ${(sdata.rows || []).length} 小节`;
 }
 
 function updateSelectionUI() {
   const arr = Array.from(state.selectedLines).sort((a, b) => a - b);
   if (arr.length === 0) {
-    $('selectionInfo').textContent = '未选中台词';
+    $('selectionInfo').textContent = '';
     $('btnClearSelect').style.display = 'none';
-    $('chatContextBar').textContent = `当前上下文：整集剧本 (${state.currentScriptName || '-'})`;
+    $('chatContextBar').textContent = `上下文：整集 (${state.currentScriptName || '-'})`;
   } else {
-    $('selectionInfo').textContent = `已选中 ${arr.length} 行：#${arr.join(', #')}`;
-    $('btnClearSelect').style.display = 'inline-block';
-    $('chatContextBar').textContent = `当前上下文：已聚焦第 #${arr.join(', #')} 行（发指令给 AI 将优先处理这些行）`;
+    $('selectionInfo').textContent = `已选 ${arr.length} 行 (#${arr.join(', #')})`;
+    $('btnClearSelect').style.display = 'inline-flex';
+    $('chatContextBar').textContent = `上下文：聚焦第 #${arr.join(', #')} 行`;
   }
 }
 
 // ---------------------------------------------------------------------------
-// Actions: Preview, Save, Synth, Reroll, Audit, Export
+// Core Operations
 // ---------------------------------------------------------------------------
 
 async function renderPreviewFrame(lineIndex = null) {
   if (!state.currentProjectPath || !state.currentScriptName) return;
-  $('previewMeta').textContent = '正在渲染 1080p 预览帧...';
+  $('bottomPanel').classList.remove('hidden');
+  $('btnTogglePreview').classList.add('active');
+  $('previewMeta').textContent = '渲染中...';
   try {
     const res = await apiJson('/api/preview/frame', {
       method: 'POST',
@@ -375,49 +387,48 @@ async function renderPreviewFrame(lineIndex = null) {
       }),
     });
     if (!res.ok) {
-      $('previewMeta').textContent = '渲染提示：' + (res.error || '失败');
-      showToast(res.error || '预览渲染失败', 3500);
+      $('previewMeta').textContent = res.error || '渲染失败';
+      showToast(res.error || '预览渲染失败', 3200);
       return;
     }
-    const imgUrl = `/api/file?path=${encodeURIComponent(res.output_png)}&_t=${Date.now()}`;
-    $('previewImg').src = imgUrl;
+    $('previewImg').src = `/api/file?path=${encodeURIComponent(res.output_png)}&_t=${Date.now()}`;
     $('previewImg').style.display = 'block';
     $('previewPlaceholder').style.display = 'none';
-    $('previewMeta').textContent = `小节 #${res.section} · 第 ${res.frame_index}/${res.total_frames} 帧 · ${res.width}x${res.height}`;
+    $('previewMeta').textContent = `section #${res.section} · frame ${res.frame_index}/${res.total_frames} · ${res.width}x${res.height}`;
   } catch (e) {
     $('previewMeta').textContent = '渲染异常';
-    showToast('渲染失败：' + e.message, 3500);
+    showToast('渲染失败：' + e.message, 3200);
   }
 }
 
 async function saveCurrentRgl() {
   if (!state.currentProjectPath || !state.currentScriptName) return;
-  const rglText = $('rglTextarea').value;
-  showBanner('warn', '正在保存并校验 RGL 剧本...');
+  showBanner('warn', '校验中...');
   try {
     const res = await apiJson('/api/project/script', {
       method: 'POST',
       body: JSON.stringify({
         project_path: state.currentProjectPath,
         script_name: state.currentScriptName,
-        rgl_text: rglText,
+        rgl_text: $('rglTextarea').value,
       }),
     });
     if (res.ok) {
-      const warnText = (res.warnings || []).length ? `（提示：${res.warnings[0]}）` : '';
-      showBanner('ok', `✅ 保存并校验通过！共 ${res.section_count || ''} 个小节 ${warnText}`);
+      const warn = (res.warnings || []).length ? ` (${res.warnings[0]})` : '';
+      showBanner('ok', `校验通过 · ${res.section_count || ''} 小节${warn}`);
+      showToast('剧本已保存并校验通过');
       await loadProject(state.currentProjectPath, state.currentScriptName);
     } else {
-      showBanner('error', `❌ 校验失败：${(res.errors || [res.error]).join(' | ')}`);
+      showBanner('error', `校验失败: ${(res.errors || [res.error]).join(' | ')}`);
     }
   } catch (e) {
-    showBanner('error', '保存失败：' + e.message);
+    showBanner('error', '保存失败: ' + e.message);
   }
 }
 
 async function rerollSingleLine(lineIndex, emotion) {
   const seed = Math.floor(Math.random() * 90000) + 100;
-  showToast(`正在重抽第 #${lineIndex} 行（情绪=${emotion}, seed=${seed}）...`, 4000);
+  showToast(`重抽 #${lineIndex} (${emotion}, seed=${seed})...`, 3500);
   try {
     const res = await apiJson('/api/tts/resynthesize_line', {
       method: 'POST',
@@ -429,11 +440,8 @@ async function rerollSingleLine(lineIndex, emotion) {
         seed,
       }),
     });
-    if (!res.ok) {
-      showToast('重抽失败：' + (res.error || '未知错误'), 4000);
-      return;
-    }
-    showToast(`✅ 第 #${lineIndex} 行重抽完成（${res.duration_sec}s）`);
+    if (!res.ok) return showToast('重抽失败：' + (res.error || '未知错误'), 4000);
+    showToast(`#${lineIndex} 重抽完成 (${res.duration_sec}s)`);
     await loadProject(state.currentProjectPath, state.currentScriptName);
     playAudioUrl(`/api/file?path=${encodeURIComponent(res.audio_path)}`);
     refreshTtsStatus();
@@ -446,8 +454,7 @@ async function synthAllScript() {
   if (!state.currentProjectPath || !state.currentScriptName) return;
   const btn = $('btnSynthAll');
   btn.disabled = true;
-  btn.textContent = '⏳ 正在批量配音...';
-  showBanner('warn', '正在调用本地双引擎 TTS 批量合成（按引擎分组，请稍候）...');
+  showBanner('warn', '批量配音中（按引擎分组）...');
   try {
     const res = await apiJson('/api/tts/synthesize_script', {
       method: 'POST',
@@ -457,23 +464,23 @@ async function synthAllScript() {
       }),
     });
     if (res.ok) {
-      showBanner('ok', `✅ 批量配音完成！音频目录：${res.audio_dir}`);
+      showBanner('ok', `批量配音完成 · ${res.audio_dir}`);
+      showToast('批量配音完成');
       await loadProject(state.currentProjectPath, state.currentScriptName);
     } else {
-      showBanner('error', '❌ 批量配音失败：' + (res.error || '请检查本地 TTS 服务'));
+      showBanner('error', res.error || '配音失败');
     }
   } catch (e) {
-    showBanner('error', '❌ 批量配音失败：' + e.message);
+    showBanner('error', '配音失败: ' + e.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = '🎙️ 批量配音';
     refreshTtsStatus();
   }
 }
 
 async function auditScriptAudio() {
   if (!state.currentProjectPath || !state.currentScriptName) return;
-  showBanner('warn', '正在扫描所有已合成音频的语速、静音与峰值...');
+  showBanner('warn', '音频质检扫描中...');
   try {
     const res = await apiJson('/api/tts/audit', {
       method: 'POST',
@@ -483,16 +490,14 @@ async function auditScriptAudio() {
         auto_reroll: false,
       }),
     });
-    if (!res.ok) {
-      showBanner('error', '质检失败：' + res.error);
-      return;
-    }
+    if (!res.ok) return showBanner('error', res.error);
     if (res.flagged_count === 0) {
-      showBanner('ok', `✅ 音频质检通过！共检查 ${res.checked_lines} 句台词，0 异常。`);
+      showBanner('ok', `质检通过: ${res.checked_lines} 句, 0 异常`);
+      showToast(`音频质检通过（${res.checked_lines} 句无异常）`);
     } else {
-      const idxList = res.flagged.map((x) => `#${x.line_index}(${x.issues.join(',')})`).join('；');
-      showBanner('warn', `⚠️ 发现 ${res.flagged_count}/${res.checked_lines} 句异常：${idxList}`);
-      if (confirm(`发现 ${res.flagged_count} 句音频存在异常，是否立刻自动换 Seed 重抽修复？`)) {
+      const list = res.flagged.map((x) => `#${x.line_index}(${x.issues.join(',')})`).join(' ');
+      showBanner('warn', `异常 ${res.flagged_count}/${res.checked_lines}: ${list}`);
+      if (confirm(`检测到 ${res.flagged_count} 句音频异常，是否自动换 Seed 重抽修复？`)) {
         const fixRes = await apiJson('/api/tts/audit', {
           method: 'POST',
           body: JSON.stringify({
@@ -501,12 +506,12 @@ async function auditScriptAudio() {
             auto_reroll: true,
           }),
         });
-        showBanner('ok', `✅ 自动重抽执行完毕：共处理 ${(fixRes.rerolled || []).length} 句。`);
+        showBanner('ok', `自动重抽完成: ${(fixRes.rerolled || []).length} 句`);
         await loadProject(state.currentProjectPath, state.currentScriptName);
       }
     }
   } catch (e) {
-    showBanner('error', '质检异常：' + e.message);
+    showBanner('error', '质检异常: ' + e.message);
   }
 }
 
@@ -514,8 +519,7 @@ async function exportMp4() {
   if (!state.currentProjectPath || !state.currentScriptName) return;
   const btn = $('btnExportMp4');
   btn.disabled = true;
-  btn.textContent = '⏳ 导出 MP4 中...';
-  showBanner('warn', '正在混音并渲染 1080p MP4 视频（约 15~40 秒）...');
+  showBanner('warn', '正在混音并导出 1080p MP4...');
   try {
     const res = await apiJson('/api/export/mp4', {
       method: 'POST',
@@ -526,20 +530,20 @@ async function exportMp4() {
     });
     if (res.ok) {
       const mb = (res.size_bytes / 1048576).toFixed(1);
-      showBanner('ok', `🎬 MP4 导出成功！${res.resolution} · ${res.duration_sec}s · ${mb}MB · 文件：${res.mp4_path}`);
+      showBanner('ok', `MP4 导出完成 · ${res.resolution} · ${res.duration_sec}s · ${mb}MB`);
+      showToast(`已导出：${res.mp4_path}`, 4500);
     } else {
-      showBanner('error', '❌ 导出失败：' + (res.error || '未知错误'));
+      showBanner('error', res.error || '导出失败');
     }
   } catch (e) {
-    showBanner('error', '❌ 导出失败：' + e.message);
+    showBanner('error', '导出失败: ' + e.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = '🎬 导出 MP4';
   }
 }
 
 // ---------------------------------------------------------------------------
-// Modals: Character Edit, Voice Design, Log Parser, Agent Config
+// Modals & Copilot
 // ---------------------------------------------------------------------------
 
 function openCharModal(charObj) {
@@ -554,7 +558,6 @@ function openCharModal(charObj) {
     opt.textContent = `${v.name || v.id} (${v.id})`;
     sel.appendChild(opt);
   }
-  // Parse Local::engine:voice:emotion
   const rawV = String(charObj.Voice || '');
   let eng = 'qwen3', vid = '', emo = 'neutral';
   if (rawV.startsWith('Local::')) {
@@ -587,7 +590,7 @@ async function saveCharModal() {
     });
     if (res.ok) {
       closeModal('modalChar');
-      showToast('✅ 角色音色配置已保存');
+      showToast('角色音色配置已保存');
       await loadProject(state.currentProjectPath, state.currentScriptName);
     } else {
       showToast('保存失败：' + res.error);
@@ -599,16 +602,12 @@ async function saveCharModal() {
 
 function rebuildVdDesc() {
   const gMap = { female: '女性', male: '男性', neutral: '中性' };
-  const g = gMap[$('vdGender').value] || '中性';
-  const age = $('vdAge').value;
-  const timbre = $('vdTimbre').value;
-  const mood = $('vdMood').value;
-  $('vdDesc').value = `${age}${g}声音，音色${timbre}，带着${mood}的语气底色，吐字清晰自然。`;
+  $('vdDesc').value = `${$('vdAge').value}${gMap[$('vdGender').value] || '中性'}声音，音色${$('vdTimbre').value}，带着${$('vdMood').value}的语气底色，吐字清晰自然。`;
 }
 
 async function submitVoiceDesign(saveToLibrary) {
   const st = $('vdStatus');
-  st.textContent = saveToLibrary ? '正在生成并保存到音色库，请稍候（约 10~20 秒）...' : '正在抽卡试听，请稍候...';
+  st.textContent = saveToLibrary ? '生成并入库中（约 10~20 秒）...' : '生成试听中...';
   $('btnVdPreview').disabled = true;
   $('btnVdSave').disabled = true;
   try {
@@ -632,26 +631,22 @@ async function submitVoiceDesign(saveToLibrary) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) {
-      const errTxt = await res.text();
-      throw new Error(errTxt.slice(0, 200));
-    }
+    if (!res.ok) throw new Error((await res.text()).slice(0, 200));
     if (saveToLibrary) {
-      st.textContent = '✅ 已保存到音色库！';
+      st.textContent = '已保存到音色库';
       await loadVoices();
       playAudioUrl(`/api/voices/${encodeURIComponent(payload.voice_id)}/ref`);
-      showToast(`✅ 新音色 ${payload.name} 已入库`);
-      setTimeout(() => closeModal('modalDesign'), 600);
+      showToast(`新音色 ${payload.name} 已入库`);
+      setTimeout(() => closeModal('modalDesign'), 500);
     } else {
       const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
       const au = $('globalAudio');
-      au.src = url;
+      au.src = URL.createObjectURL(blob);
       au.play();
-      st.textContent = '▶ 试听播放中！不满意可点 🎲 换种子再抽。';
+      st.textContent = '试听播放中，不满意可换种子再抽';
     }
   } catch (e) {
-    st.textContent = '❌ 失败：' + e.message;
+    st.textContent = '失败：' + e.message;
   } finally {
     $('btnVdPreview').disabled = false;
     $('btnVdSave').disabled = false;
@@ -672,15 +667,11 @@ async function runParseLog() {
     });
     $('parsedLogOutput').value = res.rgl_text || '';
     const c = res.counts || {};
-    $('parsedLogMeta').textContent = `解析完成：台词 ${c.dialogue_lines} 句 | 骰子动画 ${c.dice_animations} 个 | 注释场外 ${c.ooc_commented} 条 | 注释骰娘原话 ${c.dice_text_commented} 条 | 角色：${Object.keys(res.speakers || {}).join('、')}`;
+    $('parsedLogMeta').textContent = `台词 ${c.dialogue_lines} | 骰子动画 ${c.dice_animations} | 注释OOC ${c.ooc_commented} | 注释骰娘 ${c.dice_text_commented} | 角色: ${Object.keys(res.speakers || {}).join(', ')}`;
   } catch (e) {
     showToast('解析失败：' + e.message);
   }
 }
-
-// ---------------------------------------------------------------------------
-// Right Pane: AI Director Copilot
-// ---------------------------------------------------------------------------
 
 async function loadAgentConfig() {
   try {
@@ -689,8 +680,8 @@ async function loadAgentConfig() {
     $('agBaseUrl').value = c.base_url || '';
     $('agModel').value = c.model || '';
     $('agApiKey').value = '';
-    $('agKeyHint').textContent = c.has_api_key ? `当前已保存 API Key：${c.api_key_masked}` : '尚未配置 API Key（本地 Ollama 无需 Key）';
-    $('agentModelBadge').textContent = c.model ? `${c.model}${c.has_api_key ? ' · 已就绪' : ''}` : '未配置模型 API';
+    $('agKeyHint').textContent = c.has_api_key ? `已保存 API Key：${c.api_key_masked}` : '未配置 API Key（本地 Ollama 无需 Key）';
+    $('agentModelBadge').textContent = c.model || '未配置';
   } catch {}
 }
 
@@ -706,7 +697,7 @@ async function saveAgentConfigModal() {
     });
     await loadAgentConfig();
     closeModal('modalAgent');
-    showToast('✅ AI 导演模型配置已保存');
+    showToast('AI 模型配置已保存');
   } catch (e) {
     showToast('保存失败：' + e.message);
   }
@@ -715,16 +706,16 @@ async function saveAgentConfigModal() {
 function appendChatMessage(role, text, toolTrace = []) {
   const box = $('chatMessages');
   const div = document.createElement('div');
-  div.className = `chat-msg ${role}`;
+  div.className = `chat-entry ${role}`;
   let traceHtml = '';
   if (toolTrace && toolTrace.length > 0) {
     traceHtml = `<div class="tool-trace">${toolTrace
-      .map((t) => `<div class="tool-pill ${t.ok ? 'ok' : 'err'}">⚡ ${escapeHtml(t.tool)}(${escapeHtml(JSON.stringify(t.args)).slice(0, 70)})</div>`)
+      .map((t) => `<div class="tool-pill ${t.ok ? 'ok' : 'err'}">${escapeHtml(t.tool)}(${escapeHtml(JSON.stringify(t.args)).slice(0, 60)})</div>`)
       .join('')}</div>`;
   }
   div.innerHTML = `
-    <div class="msg-role">${role === 'user' ? '你' : 'AI 导演'}</div>
-    <div class="msg-body">${escapeHtml(text)}</div>
+    <div class="chat-head">${role === 'user' ? '你' : 'AI 导演'}</div>
+    <div class="chat-content">${escapeHtml(text)}</div>
     ${traceHtml}
   `;
   box.appendChild(div);
@@ -755,31 +746,32 @@ async function sendChatMessage(overrideText = null) {
       }),
     });
     if (!res.ok) {
-      appendChatMessage('assistant', `⚠️ ${res.error || '调用失败'}`, res.tool_trace || []);
+      appendChatMessage('assistant', res.error || '调用失败', res.tool_trace || []);
       return;
     }
     state.chatHistory.push({ role: 'assistant', content: res.reply || '' });
-    appendChatMessage('assistant', res.reply || '（已完成）', res.tool_trace || []);
+    appendChatMessage('assistant', res.reply || '已完成', res.tool_trace || []);
 
     if (res.project_mutated && state.currentProjectPath) {
       await loadProject(state.currentProjectPath, state.currentScriptName);
-      showToast('✨ AI 导演已更新工程，视图已自动刷新');
+      showToast('AI 导演已更新工程');
     }
     if (res.latest_preview_png) {
+      $('bottomPanel').classList.remove('hidden');
       $('previewImg').src = `/api/file?path=${encodeURIComponent(res.latest_preview_png)}&_t=${Date.now()}`;
       $('previewImg').style.display = 'block';
       $('previewPlaceholder').style.display = 'none';
     }
   } catch (e) {
-    appendChatMessage('assistant', `⚠️ 请求失败：${e.message}`);
+    appendChatMessage('assistant', '请求失败：' + e.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = '发送指令 ↵';
+    btn.textContent = '发送';
   }
 }
 
 // ---------------------------------------------------------------------------
-// Events & Utilities
+// Events & Shortcuts
 // ---------------------------------------------------------------------------
 
 function bindEvents() {
@@ -794,17 +786,38 @@ function bindEvents() {
   $('btnRefreshProject').onclick = () => loadProject(state.currentProjectPath, state.currentScriptName);
   $('voiceSearch').oninput = renderVoiceList;
 
-  // Left tabs
-  document.querySelectorAll('.tab-btn').forEach((btn) => {
+  // Activity bar (click active tab again to collapse sidebar, just like VS Code!)
+  document.querySelectorAll('.ab-btn[data-side]').forEach((btn) => {
     btn.onclick = () => {
-      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
-      btn.classList.add('active');
-      $('tab-' + btn.dataset.tab).classList.add('active');
+      const target = btn.dataset.side;
+      const sb = $('sidebar');
+      if (state.activeSide === target && !sb.classList.contains('hidden')) {
+        sb.classList.add('hidden');
+        btn.classList.remove('active');
+        return;
+      }
+      sb.classList.remove('hidden');
+      state.activeSide = target;
+      document.querySelectorAll('.ab-btn[data-side]').forEach((b) => b.classList.toggle('active', b.dataset.side === target));
+      document.querySelectorAll('.side-panel').forEach((p) => p.classList.toggle('active', p.id === 'side-' + target));
     };
   });
 
-  // View switch
+  // Panel toggles
+  $('btnTogglePreview').onclick = () => {
+    const hidden = $('bottomPanel').classList.toggle('hidden');
+    $('btnTogglePreview').classList.toggle('active', !hidden);
+  };
+  $('btnClosePreview').onclick = () => {
+    $('bottomPanel').classList.add('hidden');
+    $('btnTogglePreview').classList.remove('active');
+  };
+  $('btnToggleCopilot').onclick = () => {
+    const hidden = $('copilotPane').classList.toggle('hidden');
+    $('btnToggleCopilot').classList.toggle('active', !hidden);
+  };
+
+  // Editor tabs
   $('btnViewBoard').onclick = () => {
     $('btnViewBoard').classList.add('active');
     $('btnViewCode').classList.remove('active');
@@ -816,7 +829,19 @@ function bindEvents() {
     $('btnViewBoard').classList.remove('active');
     $('boardView').style.display = 'none';
     $('codeView').style.display = 'flex';
+    syncCodeGutter();
   };
+
+  $('rglTextarea').oninput = syncCodeGutter;
+  $('rglTextarea').onscroll = () => ($('codeGutter').scrollTop = $('rglTextarea').scrollTop);
+
+  // Ctrl+S shortcut to save script
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      saveCurrentRgl();
+    }
+  });
 
   $('btnClearSelect').onclick = () => {
     state.selectedLines.clear();
@@ -841,17 +866,16 @@ function bindEvents() {
   $('btnRunParseLog').onclick = runParseLog;
   $('btnApplyParsedLog').onclick = () => {
     const txt = $('parsedLogOutput').value.trim();
-    if (!txt) return showToast('请先点击「⚡ 解析为 RGL」');
+    if (!txt) return showToast('请先点击「解析为 RGL」');
     $('rglTextarea').value = txt;
+    syncCodeGutter();
     closeModal('modalLog');
     $('btnViewCode').click();
-    showToast('已填入 RGL 编辑器，点击「💾 保存并校验剧本」即可生效');
+    showToast('已写入源码编辑器，按 Ctrl+S 保存并校验');
   };
 
   $('btnOpenDesign').onclick = () => openModal('modalDesign');
-  ['vdGender', 'vdAge', 'vdTimbre', 'vdMood'].forEach((id) => {
-    $(id).onchange = rebuildVdDesc;
-  });
+  ['vdGender', 'vdAge', 'vdTimbre', 'vdMood'].forEach((id) => ($(id).onchange = rebuildVdDesc));
   $('vdTemp').oninput = (e) => ($('vdTempVal').textContent = parseFloat(e.target.value).toFixed(2));
   $('btnVdRandSeed').onclick = () => ($('vdSeed').value = Math.floor(Math.random() * 99999) + 1);
   $('btnVdPreview').onclick = () => submitVoiceDesign(false);
@@ -860,7 +884,9 @@ function bindEvents() {
   $('mcSpeed').oninput = (e) => ($('mcSpeedVal').textContent = parseFloat(e.target.value).toFixed(2) + 'x');
   $('btnMcSave').onclick = saveCharModal;
 
-  $('btnAgentSettings').onclick = () => { loadAgentConfig(); openModal('modalAgent'); };
+  const openAgentModal = () => { loadAgentConfig(); openModal('modalAgent'); };
+  $('btnAgentSettings').onclick = openAgentModal;
+  $('btnAgentSettingsAb').onclick = openAgentModal;
   $('btnAgSave').onclick = saveAgentConfigModal;
   $('btnSendChat').onclick = () => sendChatMessage();
   $('btnClearChat').onclick = () => {

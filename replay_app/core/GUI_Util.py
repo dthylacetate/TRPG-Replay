@@ -73,7 +73,7 @@ class FluentFrame(ScrolledFrame):
 # 可以自由指定显示位置的tooltip
 class FreeToolTip(ToolTip):
     def __init__(self, widget, text="widget info", bootstyle=None, wraplength=None, delay=250, side='right', screenzoom=1.0, **kwargs):
-        super().__init__(widget, text, bootstyle, wraplength, delay, **kwargs)
+        super().__init__(widget=widget, text=text, bootstyle=bootstyle, wraplength=wraplength, delay=delay, **kwargs)
         # 位置
         self.side = side
         self.sz = screenzoom
@@ -113,7 +113,7 @@ class FreeToolTip(ToolTip):
             padding=10,
         )
         lbl.pack(fill='both', expand=True)
-        if self.bootstyle:
+        if isinstance(self.bootstyle, (str, tuple, list)) and self.bootstyle:
             lbl.configure(bootstyle=self.bootstyle)
         else:
             lbl.configure(style="tooltip.TLabel")

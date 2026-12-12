@@ -219,7 +219,8 @@ class PreviewCanvas(ttk.Frame):
         self.empty_canvas = pygame.image.load('./assets/canvas.png').subsurface([0,0,self.proj_config.Width,self.proj_config.Height])
         # 如果是黑暗模式，做反相
         if preference.theme == 'rplgendark':
-            self.empty_canvas = pygame.surfarray.make_surface(270-pygame.surfarray.array3d(self.empty_canvas))
+            arr = pygame.surfarray.array3d(self.empty_canvas).astype(np.int16)
+            self.empty_canvas = pygame.surfarray.make_surface(np.clip(270 - arr, 0, 255).astype(np.uint8))
     # 更新显示尺寸
     def update_display_size(self, event):
         WW = self.canvas_label.winfo_width()

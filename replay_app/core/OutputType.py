@@ -642,8 +642,8 @@ class PreviewDisplay(OutputMediaType):
                 'button_press'  : '#ad6cd9',
             }
             # 反相
-            main_array = pygame.surfarray.array3d(main_canvas)
-            main_canvas = pygame.surfarray.make_surface(270-main_array)
+            main_array = pygame.surfarray.array3d(main_canvas).astype(np.int16)
+            main_canvas = pygame.surfarray.make_surface(np.clip(270 - main_array, 0, 255).astype(np.uint8))
         # 文本方形
         text_background = pygame.Surface((1080,1080),pygame.SRCALPHA)
         text_background.fill((0,0,0,0))

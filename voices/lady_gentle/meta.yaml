@@ -1,0 +1,10 @@
+name: 温柔大姐姐
+description: 温润亲切、充满安抚感的温柔女声，适合医生、心理咨询师、委托人或可靠队友
+default_engine: qwen3
+ref_audio: ref.wav
+ref_text: 别太紧张，先坐下来喝杯热茶吧。有什么奇怪的线索，我们可以一点一点慢慢梳理。
+tags:
+- 女
+- 温柔
+- 治愈
+- 委托人

@@ -1,0 +1,10 @@
+name: 豪爽硬汉
+description: 浑厚粗犷、中气十足的壮汉男声，适合雇佣兵、退伍军人、暴力调查员或警长
+default_engine: indextts2
+ref_audio: ref.wav
+ref_text: 管他门后面藏着什么鬼东西，都给我退后一步，我这就一脚把这破门踹开！
+tags:
+- 男
+- 硬汉
+- 战斗
+- 调查员

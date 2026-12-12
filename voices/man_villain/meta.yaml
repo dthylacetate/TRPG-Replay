@@ -1,0 +1,10 @@
+name: 优雅反派
+description: 低沉磁性、从容慢条斯理、暗藏压迫感与戏谑的绅士反派，适合邪教徒、贵族或幕后黑手
+default_engine: indextts2
+ref_audio: ref.wav
+ref_text: 真是令人钦佩的好奇心啊，亲爱的调查员。可惜你们推开这扇门的时候，仪式就已经无法停止了。
+tags:
+- 男
+- 反派
+- 优雅
+- NPC

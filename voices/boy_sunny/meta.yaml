@@ -1,0 +1,10 @@
+name: 热血少年
+description: 清亮有朝气、语速明快的少年男声，适合高中生、实习记者、热血冲动的年轻调查员
+default_engine: qwen3
+ref_audio: ref.wav
+ref_text: 太好了！我刚才在档案室里找到了一张十年前的旧地图，咱们现在就出发去看看吧！
+tags:
+- 男
+- 少年
+- 热血
+- 调查员

@@ -1,0 +1,10 @@
+name: 怯懦少女
+description: 轻柔细弱、略带紧张与犹豫的胆小少女声，适合容易掉San的可怜调查员或受惊目击者
+default_engine: indextts2
+ref_audio: ref.wav
+ref_text: 那、那个……我们真的还要继续往地下室走吗？我总觉得黑暗里好像有人在盯着我们看……
+tags:
+- 女
+- 胆小
+- 少女
+- 调查员

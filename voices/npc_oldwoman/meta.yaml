@@ -1,0 +1,10 @@
+name: 慈祥老奶奶
+description: 缓慢沙哑、饱经岁月的老年女声，适合村落老人、宿管阿姨、老修女或神婆
+default_engine: qwen3
+ref_audio: ref.wav
+ref_text: 孩子们啊，天色已经这么晚了，老街尽头那栋老房子可千万别随便靠近，那是很多年前的事了。
+tags:
+- 女
+- 老年
+- NPC
+- 悬疑

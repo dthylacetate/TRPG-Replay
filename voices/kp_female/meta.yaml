@@ -1,0 +1,10 @@
+name: 知性女KP（旁白）
+description: 温柔沉静、吐字清晰、带有悬疑叙事张力的知性女声，适合氛围向跑团主持与旁白
+default_engine: qwen3
+ref_audio: ref.wav
+ref_text: 午夜的钟声刚刚敲过十二下，雨点顺着老宅的窗棂滑落，你们手中的煤油灯忽然微微晃动了一下。
+tags:
+- 女
+- 旁白
+- KP
+- 知性

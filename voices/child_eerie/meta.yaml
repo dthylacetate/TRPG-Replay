@@ -1,0 +1,10 @@
+name: 诡异幼童
+description: 稚嫩清脆却异常平静空灵的童声，CoC 恐怖模组神级 NPC（幽灵小孩、人偶、怪谈儿童）
+default_engine: indextts2
+ref_audio: ref.wav
+ref_text: 大哥哥，大姐姐，你们也是来陪我玩捉迷藏的吗？可是刚才躲进衣柜里的那个人，一直没有出来哦。
+tags:
+- 童声
+- 诡异
+- 恐怖
+- NPC

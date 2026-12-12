@@ -1,0 +1,10 @@
+name: 冷静AI/骰娘
+description: 清脆干练、字正腔圆、带轻微理性播报感的女声，适合骰娘检定播报或科幻模组AI助手
+default_engine: qwen3
+ref_audio: ref.wav
+ref_text: 检定指令已确认。正在进行理智检定，目标数值六十五，当前骰点结果已生成，请注意记录状态变化。
+tags:
+- 女
+- 骰娘
+- AI
+- 系统

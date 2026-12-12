@@ -294,6 +294,15 @@ def upsert_character(
         updated["SpeechRate"] = speed_to_speechrate(speed)
         updated["PitchRate"] = 0
 
+        # Ensure any custom columns present on other characters exist with default 'NA'
+        std_cols = {"Name", "Subtype", "Animation", "Bubble", "Voice", "SpeechRate", "PitchRate"}
+        custom_cols = set()
+        for cval in chartab.values():
+            if isinstance(cval, dict):
+                custom_cols.update(k for k in cval.keys() if k not in std_cols)
+        for col in custom_cols:
+            updated.setdefault(col, "NA")
+
         chartab[ckey] = updated
         _save_rgpj(proj_file, data)
         return {

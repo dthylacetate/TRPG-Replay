@@ -1,28 +1,35 @@
 #!/usr/bin/env python
 # coding: utf-8
-"""TRPG-Replay Studio Web IDE Backend (FastAPI).
+"""TRPG-Replay Studio IDE Backend (FastAPI).
 
-Unified local backend that drives the modern three-pane Web IDE (`studio_web/`)
-while reusing `replay_app/core`, `trpg_mcp/server.py`, and `tts_server`.
+Unified local backend that drives the VS Code-style Desktop IDE (`studio_web/`)
+with full parity to the original 回声工坊 GUI (MediaDef, CharTable, RplGenLog,
+Project Config, Global Preferences, Import/Export, Live Object/Frame Preview)
+plus Local Dual-Engine TTS, SealDice Log Parser, Audio QA, and AI Copilot.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+REPLAY_APP_DIR = REPO_ROOT / "replay_app"
 STUDIO_WEB_DIR = REPO_ROOT / "studio_web"
 VOICES_DIR = REPO_ROOT / "voices"
 SAMPLE_DIR = REPO_ROOT / "sample_project"
+CACHE_DIR = REPO_ROOT / "cache" / "studio_previews"
 
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+for _p in (str(REPO_ROOT), str(REPLAY_APP_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 import requests
 from fastapi import FastAPI, HTTPException, Query
@@ -38,7 +45,23 @@ from studio_server.agent_runner import (  # noqa: E402
     save_agent_config,
 )
 
-app = FastAPI(title="TRPG-Replay Studio IDE Backend", version="1.0.0")
+# Import original replay_app core modules for full parity
+from core.ProjConfig import Config as RplConfig, preference as rpl_preference  # noqa: E402
+from core.ScriptParser import CharTable, MediaDef, RplGenLog  # noqa: E402
+from core.GUI_TableStruct_ZH import (  # noqa: E402
+    EditTableStruct,
+    alignments,
+    chatalign,
+    fill_mode,
+    fit_axis,
+    formulas,
+    label_colors,
+    left_right,
+    projection,
+    vertical_alignments,
+)
+
+app = FastAPI(title="TRPG-Replay Studio IDE Backend", version="2.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -46,16 +69,177 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Media category -> concrete class types (matches original MDFCollapsing)
+MEDIA_CATEGORIES: Dict[str, Dict[str, Any]] = {
+    "Pos": {
+        "label": "位置 (Pos)",
+        "types": ["Pos", "FreePos", "PosGrid", "BezierCurve"],
+        "defaults": {
+            "Pos": {"type": "Pos", "pos": [0, 0]},
+            "FreePos": {"type": "FreePos", "pos": [0, 0]},
+            "PosGrid": {"type": "PosGrid", "pos": [0, 0], "end": [1920, 1080], "x_step": 3, "y_step": 2},
+            "BezierCurve": {
+                "type": "BezierCurve",
+                "pos": [0, 0],
+                "control_left": [[0, 0]],
+                "control_right": [[0, 0]],
+                "anchor": [[960, 540]],
+                "frame_point": [30],
+                "speed_formula": ["linear"],
+            },
+        },
+    },
+    "Text": {
+        "label": "字体 (Text)",
+        "types": ["Text", "StrokeText", "RichText", "HPLabel"],
+        "defaults": {
+            "Text": {
+                "type": "Text",
+                "fontfile": "./assets/SourceHanSansCN-Regular.otf",
+                "fontsize": 40,
+                "color": [255, 255, 255, 255],
+                "line_limit": 20,
+                "label_color": "Lavender",
+            },
+            "StrokeText": {
+                "type": "StrokeText",
+                "fontfile": "./assets/SourceHanSansCN-Regular.otf",
+                "fontsize": 40,
+                "color": [255, 255, 255, 255],
+                "line_limit": 20,
+                "edge_color": [0, 0, 0, 255],
+                "edge_width": 2,
+                "projection": "C",
+                "label_color": "Lavender",
+            },
+        },
+    },
+    "Bubble": {
+        "label": "气泡 (Bubble)",
+        "types": ["Bubble", "Balloon", "DynamicBubble", "ChatWindow"],
+        "defaults": {
+            "Bubble": {
+                "type": "Bubble",
+                "filepath": None,
+                "Main_Text": "None",
+                "Header_Text": "None",
+                "pos": [0, 0],
+                "mt_pos": [100, 820],
+                "ht_pos": [100, 760],
+                "ht_target": "Name",
+                "align": "left",
+                "line_distance": 1.5,
+                "scale": 1.0,
+                "label_color": "Iris",
+            },
+        },
+    },
+    "Animation": {
+        "label": "立绘 (Animation)",
+        "types": ["Animation", "GroupedAnimation", "BuiltInAnimation"],
+        "defaults": {
+            "Animation": {
+                "type": "Animation",
+                "filepath": None,
+                "pos": [0, 0],
+                "scale": 1.0,
+                "tick": 1,
+                "loop": True,
+                "label_color": "Caribbean",
+            },
+        },
+    },
+    "Background": {
+        "label": "背景 (Background)",
+        "types": ["Background"],
+        "defaults": {
+            "Background": {
+                "type": "Background",
+                "filepath": "black",
+                "pos": [0, 0],
+                "scale": 1.0,
+                "label_color": "Violet",
+            },
+        },
+    },
+    "Audio": {
+        "label": "音频 (Audio)",
+        "types": ["Audio", "BGM"],
+        "defaults": {
+            "Audio": {
+                "type": "Audio",
+                "filepath": "",
+                "volume": 100,
+                "label_color": "Forest",
+            },
+            "BGM": {
+                "type": "BGM",
+                "filepath": "",
+                "volume": 100,
+                "loop": True,
+                "label_color": "Forest",
+            },
+        },
+    },
+}
+
 
 # ---------------------------------------------------------------------------
 # Request Models
 # ---------------------------------------------------------------------------
 
 
+class NewProjectReq(BaseModel):
+    project_path: str
+    name: str = "新跑团工程"
+    width: int = 1920
+    height: int = 1080
+    frame_rate: int = 30
+    use_template: bool = True
+
+
+class SaveAsReq(BaseModel):
+    project_path: str
+    target_path: str
+
+
+class UpdateConfigReq(BaseModel):
+    project_path: str
+    config: Dict[str, Any]
+
+
+class ImportFilesReq(BaseModel):
+    project_path: str
+    file_paths: List[str]
+    import_mode: str = "add"  # "add" or "replace"
+
+
+class ExportFilesReq(BaseModel):
+    project_path: str
+    target_dir: str
+
+
 class SaveScriptReq(BaseModel):
     project_path: str
     script_name: str
     rgl_text: str
+
+
+class NewScriptReq(BaseModel):
+    project_path: str
+    script_name: str
+    rgl_text: Optional[str] = None
+
+
+class DeleteScriptReq(BaseModel):
+    project_path: str
+    script_name: str
+
+
+class RenameScriptReq(BaseModel):
+    project_path: str
+    old_name: str
+    new_name: str
 
 
 class UpsertCharReq(BaseModel):
@@ -68,6 +252,46 @@ class UpsertCharReq(BaseModel):
     engine: Optional[str] = None
     emotion: Optional[str] = None
     speed: Optional[float] = None
+    voice_raw: Optional[str] = None
+    speech_rate: Optional[int] = None
+    custom_fields: Optional[Dict[str, Any]] = None
+
+
+class DeleteCharReq(BaseModel):
+    project_path: str
+    name: str
+    subtype: Optional[str] = None  # None = delete entire character
+
+
+class RenameCharReq(BaseModel):
+    project_path: str
+    old_name: str
+    new_name: str
+    old_subtype: Optional[str] = None
+    new_subtype: Optional[str] = None
+
+
+class UpsertMediaReq(BaseModel):
+    project_path: str
+    media_name: str
+    data: Dict[str, Any]
+
+
+class DeleteMediaReq(BaseModel):
+    project_path: str
+    media_name: str
+
+
+class RenameMediaReq(BaseModel):
+    project_path: str
+    old_name: str
+    new_name: str
+
+
+class PreviewObjectReq(BaseModel):
+    project_path: str
+    kind: str  # "media" or "character"
+    key: str
 
 
 class ParseLogReq(BaseModel):
@@ -75,6 +299,10 @@ class ParseLogReq(BaseModel):
     add_tts_marker: bool = True
     split_long_lines: bool = True
     max_line_chars: int = 65
+
+
+class ReadLogFileReq(BaseModel):
+    file_path: str
 
 
 class SynthesizeScriptReq(BaseModel):
@@ -131,6 +359,10 @@ class VoiceDesignProxyReq(BaseModel):
     save_to_library: bool = True
 
 
+class PreferencesUpdateReq(BaseModel):
+    values: Dict[str, Any]
+
+
 class AgentConfigReq(BaseModel):
     base_url: Optional[str] = None
     api_key: Optional[str] = None
@@ -146,8 +378,36 @@ class AgentChatReq(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Helper: resolve safe media paths
+# Helpers
 # ---------------------------------------------------------------------------
+
+
+def _load_rgpj(project_path: str) -> tuple[Path, Dict[str, Any]]:
+    proj_file = Path(project_path).expanduser().resolve()
+    if not proj_file.is_file():
+        raise HTTPException(status_code=404, detail=f"Project not found: {proj_file}")
+    return proj_file, json.loads(proj_file.read_text(encoding="utf-8"))
+
+
+def _save_rgpj(proj_file: Path, data: Dict[str, Any]) -> None:
+    proj_file.parent.mkdir(parents=True, exist_ok=True)
+    proj_file.write_text(json.dumps(data, ensure_ascii=False, indent=4), encoding="utf-8")
+
+
+def _record_recent_project(name: str, path: str) -> None:
+    try:
+        recent_file = Path(os.path.expanduser("~")) / ".rplgen" / "recent_project.json"
+        recent_file.parent.mkdir(parents=True, exist_ok=True)
+        items: List[Dict[str, Any]] = []
+        if recent_file.is_file():
+            raw = json.loads(recent_file.read_text(encoding="utf-8"))
+            if isinstance(raw, list):
+                items = raw
+        items = [x for x in items if isinstance(x, dict) and str(x.get("path", "")).lower() != path.lower()]
+        items.insert(0, {"name": name, "path": path, "time": time.time()})
+        recent_file.write_text(json.dumps(items[:15], ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
 
 
 def _resolve_media_path(project_path: str, ref: str) -> Path:
@@ -155,8 +415,8 @@ def _resolve_media_path(project_path: str, ref: str) -> Path:
     ref_clean = ref.strip().strip("'\"")
     if ref_clean.startswith("@/"):
         cand = (proj_file.parent / ref_clean[2:].lstrip("/\\")).resolve()
-    elif ref_clean.startswith("./assets/"):
-        cand = (REPO_ROOT / "replay_app" / ref_clean[2:]).resolve()
+    elif ref_clean.startswith("./assets/") or ref_clean.startswith("./toy/"):
+        cand = (REPLAY_APP_DIR / ref_clean[2:]).resolve()
     else:
         cand = Path(ref_clean).expanduser().resolve()
         if not cand.is_file() and ref_clean.startswith("/"):
@@ -165,7 +425,6 @@ def _resolve_media_path(project_path: str, ref: str) -> Path:
 
 
 def _script_struct_to_rows(script_struct: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Convert RplGenLog struct dict into a frontend-friendly ordered row list."""
     rows: List[Dict[str, Any]] = []
     ordered_keys = sorted(script_struct.keys(), key=lambda x: int(x) if str(x).isdigit() else 999999)
     for k in ordered_keys:
@@ -212,16 +471,122 @@ def _script_struct_to_rows(script_struct: Dict[str, Any]) -> List[Dict[str, Any]
 
 
 # ---------------------------------------------------------------------------
-# Project & Media Endpoints
+# Schema & Preferences Endpoints (Full Parity with original GUI)
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/schema")
+def api_get_schema() -> Dict[str, Any]:
+    """Export original GUI_TableStruct_ZH schema for MediaDef & CharTable."""
+    media_schemas: Dict[str, Any] = {}
+    mdf_struct = EditTableStruct.get("MediaDef", {})
+    for key, val in mdf_struct.items():
+        if key.endswith(".args") or not isinstance(val, dict):
+            continue
+        sections = []
+        for sep_name, sep_def in val.items():
+            if not isinstance(sep_def, dict):
+                continue
+            fields = []
+            for fkey, fdef in (sep_def.get("Content") or {}).items():
+                if not isinstance(fdef, dict):
+                    continue
+                fields.append(
+                    {
+                        "key": fkey,
+                        "valuekey": fdef.get("valuekey", fkey),
+                        "label": str(fdef.get("ktext", fkey)).rstrip("：:"),
+                        "tooltip": fdef.get("tooltip") or "",
+                        "vitem": fdef.get("vitem", "entry"),
+                        "ditem": fdef.get("ditem", "label"),
+                        "dtext": fdef.get("dtext", ""),
+                        "vtype": fdef.get("vtype", "str"),
+                        "default": fdef.get("default"),
+                    }
+                )
+            sections.append(
+                {
+                    "id": sep_name,
+                    "title": sep_def.get("Text", sep_name),
+                    "command": sep_def.get("Command"),
+                    "fields": fields,
+                }
+            )
+        media_schemas[key] = sections
+
+    return {
+        "ok": True,
+        "categories": MEDIA_CATEGORIES,
+        "media_schemas": media_schemas,
+        "enums": {
+            "label_colors": list(label_colors.keys()) if isinstance(label_colors, dict) else label_colors,
+            "alignments": list(alignments.keys()) if isinstance(alignments, dict) else alignments,
+            "vertical_alignments": list(vertical_alignments.keys()) if isinstance(vertical_alignments, dict) else vertical_alignments,
+            "chatalign": list(chatalign.keys()) if isinstance(chatalign, dict) else chatalign,
+            "projection": list(projection.keys()) if isinstance(projection, dict) else projection,
+            "fill_mode": list(fill_mode.keys()) if isinstance(fill_mode, dict) else fill_mode,
+            "fit_axis": list(fit_axis.keys()) if isinstance(fit_axis, dict) else fit_axis,
+            "left_right": list(left_right.keys()) if isinstance(left_right, dict) else left_right,
+            "formulas": list(formulas.keys()) if isinstance(formulas, dict) else formulas,
+        },
+    }
+
+
+@app.get("/api/preferences")
+def api_get_preferences() -> Dict[str, Any]:
+    return {
+        "ok": True,
+        "file": str(rpl_preference.file),
+        "values": rpl_preference.get_struct(),
+        "defaults": {
+            rpl_preference.keyword[k]: v for k, v in rpl_preference.default.items()
+        },
+    }
+
+
+@app.post("/api/preferences")
+def api_save_preferences(req: PreferencesUpdateReq) -> Dict[str, Any]:
+    current = rpl_preference.get_struct()
+    current.update(req.values or {})
+    rpl_preference.set_struct(dict_input=current)
+    rpl_preference.execute()
+    try:
+        rpl_preference.dump_json()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to save preference.json: {exc}")
+    # Sync MCP module URL if updated
+    mcp_mod.TTS_SERVER_URL = str(rpl_preference.local_tts_url).strip() or "http://127.0.0.1:9880"
+    return {"ok": True, "values": rpl_preference.get_struct()}
+
+
+# ---------------------------------------------------------------------------
+# Project Management Endpoints (New / Open / Save / Save As / Config / Import / Export)
 # ---------------------------------------------------------------------------
 
 
 @app.get("/api/projects")
 def api_list_projects() -> Dict[str, Any]:
     found: List[Dict[str, Any]] = []
-    search_roots = [SAMPLE_DIR, REPO_ROOT]
     seen = set()
-    for root in search_roots:
+
+    # 1) Recent projects from ~/.rplgen/recent_project.json
+    recent_file = Path(os.path.expanduser("~")) / ".rplgen" / "recent_project.json"
+    if recent_file.is_file():
+        try:
+            raw = json.loads(recent_file.read_text(encoding="utf-8"))
+            if isinstance(raw, list):
+                for item in raw:
+                    p = Path(item.get("path", "")).expanduser()
+                    if p.is_file():
+                        rp = str(p.resolve())
+                        if rp not in seen:
+                            seen.add(rp)
+                            found.append({"name": item.get("name") or p.stem, "filename": p.name, "path": rp, "recent": True})
+        except Exception:
+            pass
+
+    # 2) Workspace scan
+    for root in (SAMPLE_DIR, REPO_ROOT):
         if not root.is_dir():
             continue
         pattern = "*.rgpj" if root == REPO_ROOT else "**/*.rgpj"
@@ -236,19 +601,18 @@ def api_list_projects() -> Dict[str, Any]:
                 title = (d.get("config") or {}).get("Name") or p.stem
             except Exception:
                 pass
-            found.append({"name": title, "filename": p.name, "path": rp})
-    # Put rainy_bookstore_demo first if present
-    found.sort(key=lambda x: (0 if "rainy_bookstore" in x["filename"] else 1, x["filename"]))
+            found.append({"name": title, "filename": p.name, "path": rp, "recent": False})
+
+    found.sort(key=lambda x: (0 if "rainy_bookstore" in x["filename"] else (1 if x.get("recent") else 2), x["filename"]))
     return {"ok": True, "projects": found}
 
 
 @app.get("/api/project")
 def api_get_project(path: str = Query(...)) -> Dict[str, Any]:
-    proj_file = Path(path).expanduser().resolve()
-    if not proj_file.is_file():
-        raise HTTPException(status_code=404, detail=f"Project not found: {proj_file}")
-    data = json.loads(proj_file.read_text(encoding="utf-8"))
+    proj_file, data = _load_rgpj(path)
     logfile = data.get("logfile", {})
+    cfg = data.get("config", {})
+    _record_recent_project(cfg.get("Name") or proj_file.stem, str(proj_file))
 
     scripts: Dict[str, Any] = {}
     with mcp_mod._project_context(str(proj_file)):
@@ -262,11 +626,381 @@ def api_get_project(path: str = Query(...)) -> Dict[str, Any]:
     return {
         "ok": True,
         "project_path": str(proj_file),
-        "config": data.get("config", {}),
+        "config": cfg,
         "chartab": data.get("chartab", {}),
         "mediadef": data.get("mediadef", {}),
         "scripts": scripts,
     }
+
+
+@app.post("/api/project/new")
+def api_new_project(req: NewProjectReq) -> Dict[str, Any]:
+    target = Path(req.project_path).expanduser().resolve()
+    if target.suffix.lower() != ".rgpj":
+        target = target.with_suffix(".rgpj")
+
+    cfg = RplConfig()
+    cfg.Name = req.name.strip() or target.stem
+    cfg.Width = int(req.width)
+    cfg.Height = int(req.height)
+    cfg.frame_rate = int(req.frame_rate)
+
+    if req.use_template:
+        mediadef = {
+            "默认黑底": {"type": "Background", "filepath": "black", "pos": [0, 0], "scale": 1.0, "label_color": "Violet"},
+            "黑体": {"type": "Text", "fontfile": "./assets/SourceHanSansCN-Regular.otf", "fontsize": 40, "color": [255, 255, 255, 255], "line_limit": 26, "label_color": "Lavender"},
+            "人名黑体": {"type": "Text", "fontfile": "./assets/SourceHanSansCN-Heavy.otf", "fontsize": 44, "color": [255, 224, 130, 255], "line_limit": 16, "label_color": "Lavender"},
+            "默认气泡": {
+                "type": "Bubble",
+                "filepath": None,
+                "Main_Text": "黑体",
+                "Header_Text": "人名黑体",
+                "pos": [0, 0],
+                "mt_pos": [120, 820],
+                "ht_pos": [120, 755],
+                "ht_target": "Name",
+                "align": "left",
+                "line_distance": 1.5,
+                "scale": 1.0,
+                "label_color": "Iris",
+            },
+        }
+        chartab = {
+            "KP.default": {
+                "Name": "KP",
+                "Subtype": "default",
+                "Animation": "NA",
+                "Bubble": "默认气泡",
+                "Voice": "NA",
+                "SpeechRate": 0,
+                "PitchRate": 0,
+            }
+        }
+        init_rgl = "# 新建剧本\n<background>:默认黑底\n[KP]:欢迎使用 TRPG-Replay Studio！{*}\n"
+    else:
+        mediadef = {}
+        chartab = {}
+        init_rgl = "# 空白剧本\n"
+
+    rgl = RplGenLog(string_input=init_rgl)
+
+    proj_data = {
+        "config": cfg.get_struct(),
+        "mediadef": mediadef,
+        "chartab": chartab,
+        "logfile": {"剧本1": rgl.struct},
+    }
+    _save_rgpj(target, proj_data)
+    _record_recent_project(cfg.Name, str(target))
+    return {"ok": True, "project_path": str(target), "name": cfg.Name}
+
+
+@app.post("/api/project/save_as")
+def api_save_as(req: SaveAsReq) -> Dict[str, Any]:
+    src, data = _load_rgpj(req.project_path)
+    dst = Path(req.target_path).expanduser().resolve()
+    if dst.suffix.lower() != ".rgpj":
+        dst = dst.with_suffix(".rgpj")
+    _save_rgpj(dst, data)
+    _record_recent_project((data.get("config") or {}).get("Name") or dst.stem, str(dst))
+    return {"ok": True, "project_path": str(dst)}
+
+
+@app.post("/api/project/config")
+def api_update_config(req: UpdateConfigReq) -> Dict[str, Any]:
+    proj_file, data = _load_rgpj(req.project_path)
+    cfg = data.get("config") or {}
+    cfg.update(req.config or {})
+    # Normalize types
+    if "Width" in cfg:
+        cfg["Width"] = int(cfg["Width"])
+    if "Height" in cfg:
+        cfg["Height"] = int(cfg["Height"])
+    if "frame_rate" in cfg:
+        cfg["frame_rate"] = int(cfg["frame_rate"])
+    if isinstance(cfg.get("Zorder"), str):
+        cfg["Zorder"] = [x.strip() for x in cfg["Zorder"].split(",") if x.strip()]
+    data["config"] = cfg
+    _save_rgpj(proj_file, data)
+    return {"ok": True, "config": cfg}
+
+
+@app.post("/api/project/import_files")
+def api_import_files(req: ImportFilesReq) -> Dict[str, Any]:
+    """Import original RplGen scripts (.rgl/.tsv/.txt) OR raw media assets (images/audio/fonts)."""
+    proj_file, data = _load_rgpj(req.project_path)
+    mediadef = data.setdefault("mediadef", {})
+    chartab = data.setdefault("chartab", {})
+    logfile = data.setdefault("logfile", {})
+    summary: List[str] = []
+
+    img_exts = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
+    aud_exts = {".wav", ".mp3", ".ogg", ".flac"}
+    font_exts = {".ttf", ".otf", ".ttc"}
+
+    with mcp_mod._project_context(str(proj_file)):
+        for raw_p in req.file_paths:
+            src = Path(raw_p).expanduser().resolve()
+            if not src.is_file():
+                summary.append(f"跳过不存在的文件: {raw_p}")
+                continue
+            ext = src.suffix.lower()
+
+            # Case 1: Image / Audio / Font -> copy to project media/ and register MediaDef
+            if ext in img_exts | aud_exts | font_exts:
+                media_dir = proj_file.parent / "media"
+                media_dir.mkdir(parents=True, exist_ok=True)
+                dst = media_dir / src.name
+                if src != dst:
+                    shutil.copy2(src, dst)
+                rel_ref = f"@/media/{src.name}"
+                base_name = src.stem
+                key = base_name
+                if req.import_mode == "add":
+                    while key in mediadef:
+                        key += "_new"
+                if ext in img_exts:
+                    # Heuristic: 16:9 wide >= 1000px -> Background, else Animation
+                    mtype = "Animation"
+                    try:
+                        from PIL import Image
+                        with Image.open(dst) as im:
+                            w, h = im.size
+                            if w >= 1000 and w / max(h, 1) >= 1.5:
+                                mtype = "Background"
+                    except Exception:
+                        pass
+                    if mtype == "Background":
+                        mediadef[key] = {"type": "Background", "filepath": rel_ref, "pos": [0, 0], "scale": 1.0, "label_color": "Violet"}
+                    else:
+                        mediadef[key] = {"type": "Animation", "filepath": rel_ref, "pos": [0, 0], "scale": 1.0, "tick": 1, "loop": True, "label_color": "Caribbean"}
+                    summary.append(f"导入图片素材 → {mtype} [{key}] ({rel_ref})")
+                elif ext in aud_exts:
+                    mediadef[key] = {"type": "Audio", "filepath": rel_ref, "volume": 100, "label_color": "Forest"}
+                    summary.append(f"导入音频素材 → Audio [{key}] ({rel_ref})")
+                else:
+                    mediadef[key] = {"type": "Text", "fontfile": rel_ref, "fontsize": 40, "color": [255, 255, 255, 255], "line_limit": 20, "label_color": "Lavender"}
+                    summary.append(f"导入字体素材 → Text [{key}] ({rel_ref})")
+                continue
+
+            # Case 2: RplGen script files (.rgl / .tsv / .txt / .csv)
+            parsed_scores = {}
+            for kind, cls in (("mediadef", MediaDef), ("chartab", CharTable), ("rplgenlog", RplGenLog)):
+                try:
+                    obj = cls(file_input=str(src))
+                    parsed_scores[kind] = obj
+                except Exception:
+                    parsed_scores[kind] = cls()
+
+            # Prefer explicit extension hint first
+            if ext == ".rgl":
+                best_kind = "rplgenlog"
+            elif ext in (".tsv", ".csv"):
+                best_kind = "chartab"
+            else:
+                best_kind = max(parsed_scores, key=lambda k: len(parsed_scores[k].struct))
+
+            best_obj = parsed_scores[best_kind]
+            if best_kind == "mediadef":
+                cnt = 0
+                for k, v in best_obj.struct.items():
+                    if isinstance(v, dict) and v.get("type") in ("comment", "blank"):
+                        continue
+                    k_new = k
+                    if req.import_mode == "add":
+                        while k_new in mediadef:
+                            k_new += "_new"
+                    mediadef[k_new] = v
+                    cnt += 1
+                summary.append(f"导入媒体定义 [{src.name}]: {cnt} 个媒体对象")
+            elif best_kind == "chartab":
+                cnt = 0
+                for k, v in best_obj.struct.items():
+                    k_new = k
+                    if req.import_mode == "add":
+                        while k_new in chartab:
+                            k_new += "_new"
+                    chartab[k_new] = v
+                    cnt += 1
+                summary.append(f"导入角色表 [{src.name}]: {cnt} 条角色配置")
+            else:
+                sname = src.stem
+                while sname in logfile:
+                    sname += "_new"
+                logfile[sname] = best_obj.struct
+                summary.append(f"导入剧本文件 [{sname}]: {len(best_obj.struct)} 行")
+
+    _save_rgpj(proj_file, data)
+    return {"ok": True, "summary": summary}
+
+
+@app.post("/api/project/export_files")
+def api_export_files(req: ExportFilesReq) -> Dict[str, Any]:
+    """Export MediaObject.txt, CharactorTable.tsv, and all .rgl scripts (original GUI parity)."""
+    proj_file, data = _load_rgpj(req.project_path)
+    out_dir = Path(req.target_dir).expanduser().resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    exported: List[str] = []
+
+    with mcp_mod._project_context(str(proj_file)):
+        mdf = MediaDef(dict_input=data.get("mediadef", {}))
+        mdf_path = out_dir / "MediaObject.txt"
+        mdf_path.write_text(mdf.export(), encoding="utf-8")
+        exported.append(str(mdf_path))
+
+        ctb = CharTable(dict_input=data.get("chartab", {}))
+        ctb_path = out_dir / "CharactorTable.tsv"
+        ctb_df = ctb.export()
+        ctb_df.to_csv(ctb_path, sep="\t", index=False, encoding="utf-8")
+        exported.append(str(ctb_path))
+
+        for sname, sstruct in (data.get("logfile") or {}).items():
+            rgl = RplGenLog(dict_input=sstruct)
+            safe_name = "".join(c if c not in '\\/:*?"<>|' else "_" for c in sname)
+            rgl_path = out_dir / f"{safe_name}.rgl"
+            rgl_path.write_text(rgl.export(), encoding="utf-8")
+            exported.append(str(rgl_path))
+
+    return {"ok": True, "target_dir": str(out_dir), "files": exported}
+
+
+# ---------------------------------------------------------------------------
+# MediaDef CRUD Endpoints
+# ---------------------------------------------------------------------------
+
+
+@app.post("/api/project/media/upsert")
+def api_upsert_media(req: UpsertMediaReq) -> Dict[str, Any]:
+    proj_file, data = _load_rgpj(req.project_path)
+    mediadef = data.setdefault("mediadef", {})
+    mediadef[req.media_name] = req.data
+    _save_rgpj(proj_file, data)
+    return {"ok": True, "media_name": req.media_name, "data": req.data}
+
+
+@app.post("/api/project/media/delete")
+def api_delete_media(req: DeleteMediaReq) -> Dict[str, Any]:
+    proj_file, data = _load_rgpj(req.project_path)
+    mediadef = data.get("mediadef", {})
+    if req.media_name not in mediadef:
+        raise HTTPException(status_code=404, detail=f"Media '{req.media_name}' not found")
+    mediadef.pop(req.media_name)
+    _save_rgpj(proj_file, data)
+    return {"ok": True, "deleted": req.media_name}
+
+
+@app.post("/api/project/media/rename")
+def api_rename_media(req: RenameMediaReq) -> Dict[str, Any]:
+    proj_file, data = _load_rgpj(req.project_path)
+    mediadef = data.get("mediadef", {})
+    if req.old_name not in mediadef:
+        raise HTTPException(status_code=404, detail=f"Media '{req.old_name}' not found")
+    if req.new_name in mediadef and req.new_name != req.old_name:
+        raise HTTPException(status_code=400, detail=f"Media '{req.new_name}' already exists")
+    mediadef[req.new_name] = mediadef.pop(req.old_name)
+    _save_rgpj(proj_file, data)
+    return {"ok": True, "old_name": req.old_name, "new_name": req.new_name}
+
+
+# ---------------------------------------------------------------------------
+# CharTable CRUD Endpoints
+# ---------------------------------------------------------------------------
+
+
+@app.post("/api/project/character")
+def api_upsert_character(req: UpsertCharReq) -> Dict[str, Any]:
+    proj_file, data = _load_rgpj(req.project_path)
+    chartab = data.setdefault("chartab", {})
+    key = f"{req.name}.{req.subtype}"
+    entry = dict(chartab.get(key) or {
+        "Name": req.name,
+        "Subtype": req.subtype,
+        "Animation": "NA",
+        "Bubble": "NA",
+        "Voice": "NA",
+        "SpeechRate": 0,
+        "PitchRate": 0,
+    })
+    entry["Name"] = req.name
+    entry["Subtype"] = req.subtype
+    if req.animation is not None:
+        entry["Animation"] = req.animation
+    if req.bubble is not None:
+        entry["Bubble"] = req.bubble
+
+    if req.voice_raw is not None:
+        entry["Voice"] = req.voice_raw
+    elif req.voice_id is not None:
+        if req.voice_id in ("", "NA"):
+            entry["Voice"] = "NA"
+        else:
+            eng = req.engine or "indextts2"
+            emo = req.emotion or "neutral"
+            entry["Voice"] = f"local::{eng}::{req.voice_id}::{emo}"
+
+    if req.speech_rate is not None:
+        entry["SpeechRate"] = int(req.speech_rate)
+    elif req.speed is not None:
+        entry["SpeechRate"] = int(round((float(req.speed) - 1.0) * 500))
+    entry["PitchRate"] = 0
+
+    if req.custom_fields:
+        for ck, cv in req.custom_fields.items():
+            entry[ck] = cv
+
+    chartab[key] = entry
+    _save_rgpj(proj_file, data)
+    return {"ok": True, "key": key, "entry": entry}
+
+
+@app.post("/api/project/character/delete")
+def api_delete_character(req: DeleteCharReq) -> Dict[str, Any]:
+    proj_file, data = _load_rgpj(req.project_path)
+    chartab = data.get("chartab", {})
+    removed = []
+    if req.subtype:
+        key = f"{req.name}.{req.subtype}"
+        if key in chartab:
+            chartab.pop(key)
+            removed.append(key)
+    else:
+        for k in list(chartab.keys()):
+            if k.startswith(f"{req.name}."):
+                chartab.pop(k)
+                removed.append(k)
+    _save_rgpj(proj_file, data)
+    return {"ok": True, "removed": removed}
+
+
+@app.post("/api/project/character/rename")
+def api_rename_character(req: RenameCharReq) -> Dict[str, Any]:
+    proj_file, data = _load_rgpj(req.project_path)
+    chartab = data.get("chartab", {})
+    if req.old_subtype and req.new_subtype:
+        old_k = f"{req.old_name}.{req.old_subtype}"
+        new_k = f"{req.new_name}.{req.new_subtype}"
+        if old_k not in chartab:
+            raise HTTPException(status_code=404, detail=f"Subtype '{old_k}' not found")
+        if new_k in chartab and new_k != old_k:
+            raise HTTPException(status_code=400, detail=f"Subtype '{new_k}' already exists")
+        sec = chartab.pop(old_k)
+        sec["Name"] = req.new_name
+        sec["Subtype"] = req.new_subtype
+        chartab[new_k] = sec
+    else:
+        for k in list(chartab.keys()):
+            if k.startswith(f"{req.old_name}."):
+                sub = k.split(".", 1)[1]
+                sec = chartab.pop(k)
+                sec["Name"] = req.new_name
+                chartab[f"{req.new_name}.{sub}"] = sec
+    _save_rgpj(proj_file, data)
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Script CRUD Endpoints
+# ---------------------------------------------------------------------------
 
 
 @app.post("/api/project/script")
@@ -283,9 +1017,161 @@ def api_save_script(req: SaveScriptReq) -> Dict[str, Any]:
     return res
 
 
-@app.post("/api/project/character")
-def api_upsert_character(req: UpsertCharReq) -> Dict[str, Any]:
-    return mcp_mod.upsert_character(**req.model_dump())
+@app.post("/api/project/script/new")
+def api_new_script(req: NewScriptReq) -> Dict[str, Any]:
+    proj_file, data = _load_rgpj(req.project_path)
+    logfile = data.setdefault("logfile", {})
+    if req.script_name in logfile:
+        raise HTTPException(status_code=400, detail=f"Script '{req.script_name}' already exists")
+    rgl_text = req.rgl_text if req.rgl_text is not None else f"# {req.script_name}\n"
+    with mcp_mod._project_context(str(proj_file)):
+        rgl = RplGenLog(string_input=rgl_text)
+    logfile[req.script_name] = rgl.struct
+    _save_rgpj(proj_file, data)
+    return {"ok": True, "script_name": req.script_name, "rows": _script_struct_to_rows(rgl.struct)}
+
+
+@app.post("/api/project/script/delete")
+def api_delete_script(req: DeleteScriptReq) -> Dict[str, Any]:
+    proj_file, data = _load_rgpj(req.project_path)
+    logfile = data.get("logfile", {})
+    if req.script_name not in logfile:
+        raise HTTPException(status_code=404, detail=f"Script '{req.script_name}' not found")
+    logfile.pop(req.script_name)
+    _save_rgpj(proj_file, data)
+    return {"ok": True, "deleted": req.script_name}
+
+
+@app.post("/api/project/script/rename")
+def api_rename_script(req: RenameScriptReq) -> Dict[str, Any]:
+    proj_file, data = _load_rgpj(req.project_path)
+    logfile = data.get("logfile", {})
+    if req.old_name not in logfile:
+        raise HTTPException(status_code=404, detail=f"Script '{req.old_name}' not found")
+    if req.new_name in logfile and req.new_name != req.old_name:
+        raise HTTPException(status_code=400, detail=f"Script '{req.new_name}' already exists")
+    logfile[req.new_name] = logfile.pop(req.old_name)
+    _save_rgpj(proj_file, data)
+    return {"ok": True, "old_name": req.old_name, "new_name": req.new_name}
+
+
+# ---------------------------------------------------------------------------
+# Live Single-Object Preview (MediaDef & CharTable Canvas, parity with original GUI)
+# ---------------------------------------------------------------------------
+
+
+@app.post("/api/preview/object")
+def api_preview_object(req: PreviewObjectReq) -> Dict[str, Any]:
+    """Render a single MediaDef object or CharTable subtype onto a 1080p canvas."""
+    import pygame
+
+    proj_file, data = _load_rgpj(req.project_path)
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+    with mcp_mod._project_context(str(proj_file)):
+        mdf, _ctb = mcp_mod._build_runtime_objects(data)
+        cfg_dict = data.get("config") or {}
+        RplConfig(dict_input=cfg_dict).execute()
+        media_objs = mdf.execute()
+        W, H = int(cfg_dict.get("Width", 1920)), int(cfg_dict.get("Height", 1080))
+        surface = pygame.Surface((W, H), pygame.SRCALPHA)
+        # Checkerboard subtle dark backdrop so transparent PNGs & bubbles are clearly visible
+        surface.fill((28, 28, 30, 255))
+        step = 40
+        for y in range(0, H, step):
+            for x in range(0, W, step):
+                if ((x // step) + (y // step)) % 2 == 0:
+                    pygame.draw.rect(surface, (36, 36, 39, 255), (x, y, step, step))
+
+        info_text = ""
+        if req.kind == "media":
+            sec = (data.get("mediadef") or {}).get(req.key)
+            if not sec:
+                raise HTTPException(status_code=404, detail=f"Media '{req.key}' not found")
+            mtype = sec.get("type", "")
+            media_obj = media_objs.get(req.key)
+            if media_obj is None:
+                info_text = f"对象 {req.key} ({mtype}) 无法实例化或为音频对象"
+            elif mtype in ("Pos", "FreePos"):
+                px, py = media_obj.get()
+                pygame.draw.line(surface, (0, 120, 212), (px - 24, py), (px + 24, py), 3)
+                pygame.draw.line(surface, (0, 120, 212), (px, py - 24), (px, py + 24), 3)
+                pygame.draw.circle(surface, (220, 180, 40), (int(px), int(py)), 10, 3)
+                info_text = f"坐标 ({px}, {py})"
+            elif mtype in ("PosGrid",):
+                for pt in getattr(media_obj, "_grid", []):
+                    pygame.draw.circle(surface, (220, 180, 40), (int(pt[0]), int(pt[1])), 8, 2)
+                info_text = f"位置网格 {req.key}"
+            elif mtype in ("Text", "StrokeText", "RichText"):
+                try:
+                    rendered = media_obj.draw("测试文本：风声穿过雨夜的拾遗书店。1234567890")
+                    if isinstance(rendered, list):
+                        yy = 120
+                        for line_surf in rendered:
+                            surface.blit(line_surf, (120, yy))
+                            yy += line_surf.get_height() + 12
+                    elif isinstance(rendered, pygame.Surface):
+                        surface.blit(rendered, (120, 120))
+                except Exception as exc:
+                    info_text = f"字体渲染提示: {exc}"
+            elif mtype in ("Bubble", "Balloon", "DynamicBubble", "ChatWindow"):
+                try:
+                    if hasattr(media_obj, "display"):
+                        media_obj.display(surface=surface, text="这是一段用于预览气泡排版与换行的测试对话文本。", header="角色名")
+                except Exception as exc:
+                    info_text = f"气泡渲染提示: {exc}"
+            elif mtype in ("Background", "Animation", "GroupedAnimation"):
+                try:
+                    if hasattr(media_obj, "display"):
+                        media_obj.display(surface=surface)
+                    # Draw subtle bounding box
+                    if hasattr(media_obj, "pos") and hasattr(media_obj, "size"):
+                        px, py = media_obj.pos.get()
+                        sw, sh = media_obj.size
+                        pygame.draw.rect(surface, (0, 180, 120), (int(px), int(py), int(sw), int(sh)), 2)
+                except Exception as exc:
+                    info_text = f"图像渲染提示: {exc}"
+            else:
+                info_text = f"{req.key} ({mtype})"
+
+        elif req.kind == "character":
+            sec = (data.get("chartab") or {}).get(req.key)
+            if not sec:
+                raise HTTPException(status_code=404, detail=f"Character '{req.key}' not found")
+            am_name = sec.get("Animation", "NA")
+            bb_name = sec.get("Bubble", "NA")
+            if am_name and am_name != "NA" and am_name in media_objs:
+                try:
+                    media_objs[am_name].display(surface=surface)
+                except Exception:
+                    pass
+            if bb_name and bb_name != "NA" and bb_name in media_objs:
+                try:
+                    media_objs[bb_name].display(
+                        surface=surface,
+                        text=f"你好，我是 {sec.get('Name', '')}（{sec.get('Subtype', 'default')}）。这是立绘与气泡的组合预览。",
+                        header=sec.get("Name", ""),
+                    )
+                except Exception:
+                    pass
+            info_text = f"立绘: {am_name} | 气泡: {bb_name}"
+
+        safe_key = "".join(c if c.isalnum() or c in "-_." else "_" for c in req.key)
+        out_path = CACHE_DIR / f"obj_{req.kind}_{safe_key}.png"
+        pygame.image.save(surface, str(out_path))
+        pygame.quit()
+
+    return {
+        "ok": True,
+        "image_path": str(out_path),
+        "info": info_text,
+        "ts": int(time.time() * 1000),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Media & Local File Serving
+# ---------------------------------------------------------------------------
 
 
 @app.get("/api/media")
@@ -299,7 +1185,6 @@ def api_get_media(project_path: str = Query(...), ref: str = Query(...)):
 @app.get("/api/file")
 def api_get_local_file(path: str = Query(...)):
     target = Path(path).expanduser().resolve()
-    # Restrict to files inside the repository root for safety
     try:
         target.relative_to(REPO_ROOT.resolve())
     except ValueError:
@@ -376,6 +1261,19 @@ def api_audit_audio(req: AuditAudioReq) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+@app.post("/api/log/read_file")
+def api_read_log_file(req: ReadLogFileReq) -> Dict[str, Any]:
+    p = Path(req.file_path).expanduser().resolve()
+    if not p.is_file():
+        raise HTTPException(status_code=404, detail=f"File not found: {p}")
+    for enc in ("utf-8", "utf-8-sig", "gb18030", "gbk"):
+        try:
+            return {"ok": True, "filename": p.name, "text": p.read_text(encoding=enc)}
+        except UnicodeDecodeError:
+            continue
+    return {"ok": True, "filename": p.name, "text": p.read_text(encoding="utf-8", errors="replace")}
+
+
 @app.post("/api/log/parse")
 def api_parse_log(req: ParseLogReq) -> Dict[str, Any]:
     return mcp_mod.parse_raw_log(**req.model_dump())
@@ -383,7 +1281,10 @@ def api_parse_log(req: ParseLogReq) -> Dict[str, Any]:
 
 @app.post("/api/preview/frame")
 def api_preview_frame(req: PreviewFrameReq) -> Dict[str, Any]:
-    return mcp_mod.render_preview_frame(**req.model_dump())
+    res = mcp_mod.render_preview_frame(**req.model_dump())
+    if isinstance(res, dict) and res.get("ok") and not res.get("image_path"):
+        res["image_path"] = res.get("output_png") or res.get("output_path")
+    return res
 
 
 @app.post("/api/export/mp4")
@@ -414,7 +1315,6 @@ def api_get_agent_config() -> Dict[str, Any]:
 @app.post("/api/agent/config")
 def api_save_agent_config(req: AgentConfigReq) -> Dict[str, Any]:
     payload = req.model_dump(exclude_none=True)
-    # Do not wipe saved api_key if user left field blank
     if payload.get("api_key") == "":
         payload.pop("api_key", None)
     save_agent_config(payload)
@@ -444,7 +1344,7 @@ if STUDIO_WEB_DIR.is_dir():
 def serve_index():
     index_file = STUDIO_WEB_DIR / "index.html"
     if not index_file.is_file():
-        return {"ok": True, "message": "TRPG-Replay Studio Backend is running. studio_web/index.html not found yet."}
+        return {"ok": True, "message": "TRPG-Replay Studio Backend is running."}
     return FileResponse(str(index_file))
 
 

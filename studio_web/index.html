@@ -7,217 +7,438 @@
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
-  <!-- VS Code Title / Command Bar (35px) -->
+  <!-- VS Code Titlebar & Menu Bar (35px) -->
   <header class="titlebar">
-    <div class="titlebar-left">
-      <svg class="app-logo" viewBox="0 0 16 16" fill="none"><path d="M2 3.5L8 1.5L14 3.5V12.5L8 14.5L2 12.5V3.5Z" stroke="#0078d4" stroke-width="1.3"/><path d="M5.5 6.2L11 8L5.5 9.8V6.2Z" fill="#0078d4"/></svg>
-      <span class="app-name">TRPG-Replay Studio</span>
+    <div class="tb-left">
+      <svg class="tb-logo" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <path d="M2 2.5A1.5 1.5 0 0 1 3.5 1h9A1.5 1.5 0 0 1 14 2.5v11a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-11zM3.5 2a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5v-11a.5.5 0 0 0-.5-.5h-9z"/>
+        <path d="M5.5 4.5h5v1h-5v-1zm0 3h5v1h-5v-1zm0 3h3.5v1h-3.5v-1z"/>
+      </svg>
+
+      <!-- Desktop Menu Bar -->
+      <nav class="menubar" id="menubar">
+        <div class="menu-item" data-menu="file">
+          <button class="menu-trigger">文件(F)</button>
+          <div class="menu-dropdown">
+            <button data-action="new-project"><span>新建工程...</span><kbd>Ctrl+N</kbd></button>
+            <button data-action="open-project"><span>打开工程 (.rgpj)...</span><kbd>Ctrl+O</kbd></button>
+            <div class="menu-sep"></div>
+            <button data-action="save-current"><span>保存当前修改</span><kbd>Ctrl+S</kbd></button>
+            <button data-action="save-as"><span>工程另存为...</span><kbd></kbd></button>
+            <div class="menu-sep"></div>
+            <button data-action="import-media"><span>导入图片/音频/字体素材...</span><kbd></kbd></button>
+            <button data-action="import-scripts"><span>导入工程文件 (.rgl/.tsv/.txt)...</span><kbd></kbd></button>
+            <button data-action="export-scripts"><span>导出工程文件到目录...</span><kbd></kbd></button>
+          </div>
+        </div>
+        <div class="menu-item" data-menu="project">
+          <button class="menu-trigger">项目(P)</button>
+          <div class="menu-dropdown">
+            <button data-action="open-project-settings"><span>项目设置 (分辨率/帧率/图层)...</span><kbd></kbd></button>
+            <button data-action="open-log-parser"><span>从跑团记录导入剧本 (海豹/QQ)</span><kbd></kbd></button>
+            <div class="menu-sep"></div>
+            <button data-action="synth-all"><span>一键合成当前剧本配音</span><kbd></kbd></button>
+            <button data-action="audit-audio"><span>音频质量巡检 (QA)</span><kbd></kbd></button>
+            <button data-action="export-mp4"><span>导出 1080p MP4 视频</span><kbd></kbd></button>
+          </div>
+        </div>
+        <div class="menu-item" data-menu="view">
+          <button class="menu-trigger">视图(V)</button>
+          <div class="menu-dropdown">
+            <button data-action="toggle-sidebar"><span>切换左侧资源管理器</span><kbd>Ctrl+B</kbd></button>
+            <button data-action="toggle-bottom"><span>切换底部单帧预览面板</span><kbd>Ctrl+J</kbd></button>
+            <button data-action="toggle-copilot"><span>切换右侧 AI Copilot</span><kbd></kbd></button>
+            <div class="menu-sep"></div>
+            <button data-action="open-settings"><span>打开全部设置...</span><kbd>Ctrl+,</kbd></button>
+          </div>
+        </div>
+      </nav>
     </div>
 
-    <!-- Command Center Style Selectors -->
-    <div class="command-center">
-      <select id="projectSelect" title="切换工程 (.rgpj)"></select>
-      <span class="cc-sep">/</span>
-      <select id="scriptSelect" title="切换剧本"></select>
+    <!-- Command Center: Quick Project Switcher -->
+    <div class="tb-center">
+      <div class="cmd-center" title="切换工程">
+        <svg class="codicon" viewBox="0 0 16 16" fill="currentColor">
+          <path d="M1.5 2.5A1.5 1.5 0 0 1 3 1h3.586a1.5 1.5 0 0 1 1.06.44l1.415 1.414A.5.5 0 0 0 9.414 3H13a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 13 14H3a1.5 1.5 0 0 1-1.5-1.5v-10zM3 2a.5.5 0 0 0-.5.5v10a.5.5 0 0 0 .5.5h10a.5.5 0 0 0 .5-.5v-8A.5.5 0 0 0 13 4H9.414a1.5 1.5 0 0 1-1.06-.44L6.939 2.146A.5.5 0 0 0 6.586 2H3z"/>
+        </svg>
+        <select id="project-select" aria-label="选择工程"></select>
+      </div>
     </div>
 
-    <!-- Compact Codicon Toolbar -->
-    <div class="titlebar-right">
-      <button id="btnImportLog" class="icon-text-btn" title="导入海豹骰 / QQ 原始跑团记录">
-        <svg viewBox="0 0 16 16" fill="currentColor"><path d="M13.5 2h-11l-.5.5v11l.5.5h11l.5-.5v-11l-.5-.5zM13 13H3V3h10v10zM5 5h6v1H5V5zm0 2.5h6v1H5v-1zM5 10h4v1H5v-1z"/></svg>
-        <span>导入 Log</span>
+    <!-- Right Quick Actions & Layout Toggles -->
+    <div class="tb-right">
+      <button id="btn-tb-save" class="tb-action" title="保存当前修改 (Ctrl+S)">
+        <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M13.354 1.146l1.5 1.5A.5.5 0 0 1 15 3v11.5a.5.5 0 0 1-.5.5h-13a.5.5 0 0 1-.5-.5v-13a.5.5 0 0 1 .5-.5H13a.5.5 0 0 1 .354.146zM2 2v12h12V3.207L12.793 2H11v4H4V2H2zm3 0v3h5V2H5zm-1 7v5h8V9H4z"/></svg>
+        <span>保存</span>
       </button>
-      <button id="btnSynthAll" class="icon-text-btn primary" title="批量合成当前剧本所有待配音台词">
-        <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 10a2.5 2.5 0 0 0 2.5-2.5v-4a2.5 2.5 0 0 0-5 0v4A2.5 2.5 0 0 0 8 10zm-1.5-6.5a1.5 1.5 0 0 1 3 0v4a1.5 1.5 0 0 1-3 0v-4z"/><path d="M12 7.5a.5.5 0 0 0-1 0 3 3 0 0 1-6 0 .5.5 0 0 0-1 0 4 4 0 0 0 3.5 3.97V13H5.5a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1H8.5v-1.53A4 4 0 0 0 12 7.5z"/></svg>
-        <span>批量配音</span>
+      <button id="btn-tb-import" class="tb-action" title="导入图片/音频/字体素材到工程">
+        <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a.5.5 0 0 1 .5.5v6.793l2.146-2.147a.5.5 0 0 1 .708.708l-3 3a.5.5 0 0 1-.708 0l-3-3a.5.5 0 1 1 .708-.708L7.5 8.293V1.5A.5.5 0 0 1 8 1zM2 11.5a.5.5 0 0 1 .5-.5h11a.5.5 0 0 1 .5.5v2a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-2zm1 .5v1.5a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V12H3z"/></svg>
+        <span>导入素材</span>
       </button>
-      <button id="btnAuditAudio" class="icon-text-btn" title="扫描音频异常（吞字/静音/爆音）">
-        <svg viewBox="0 0 16 16" fill="currentColor"><path d="M1 8h2l1.5-4 2.5 8 2-5.5L10.5 10 12 8h3v1h-2.4l-1.9 2.5L9 7.8 7 13.5 4.5 5.8 3.6 9H1V8z"/></svg>
-        <span>质检</span>
+      <button id="btn-tb-synth" class="tb-action" title="一键合成当前剧本配音">
+        <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a2.5 2.5 0 0 0-2.5 2.5v4a2.5 2.5 0 0 0 5 0v-4A2.5 2.5 0 0 0 8 1zM6.5 3.5a1.5 1.5 0 0 1 3 0v4a1.5 1.5 0 0 1-3 0v-4z"/><path d="M4 7.5a.5.5 0 0 0-1 0 5 5 0 0 0 4.5 4.975V14H5.5a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1h-2v-1.525A5 5 0 0 0 13 7.5a.5.5 0 0 0-1 0 4 4 0 0 1-8 0z"/></svg>
+        <span>合成</span>
       </button>
-      <button id="btnExportMp4" class="icon-text-btn" title="无头混音并导出 1080p MP4 视频">
-        <svg viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5l.5-.5h8l.5.5v2.6l2.6-1.5.7.4v6l-.7.4L11 9.9v2.6l-.5.5h-8l-.5-.5v-9zM3 4v8h7V4H3zm8 2.8v2.4l2.3 1.3v-5L11 6.8z"/></svg>
+      <button id="btn-tb-export" class="tb-action tb-primary" title="导出 1080p MP4 视频">
+        <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5l10 5.5-10 5.5v-11zm1 1.7v7.6L11.9 8 5 4.2z"/></svg>
         <span>导出 MP4</span>
       </button>
-      <div class="tb-divider"></div>
-      <button id="btnTogglePreview" class="icon-btn active" title="切换底部预览面板">
-        <svg viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v12H2V2zm1 1v6h10V3H3zm0 7v3h10v-3H3z"/></svg>
+      <span class="tb-sep"></span>
+      <button id="btn-toggle-sidebar" class="icon-btn active" title="切换左侧边栏 (Ctrl+B)">
+        <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v12H2V2zm1 1v10h3V3H3zm4 0v10h6V3H7z"/></svg>
       </button>
-      <button id="btnToggleCopilot" class="icon-btn active" title="切换右侧 AI 导演面板">
-        <svg viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v12H2V2zm1 1v10h6V3H3zm7 0v10h3V3h-3z"/></svg>
+      <button id="btn-toggle-bottom" class="icon-btn active" title="切换底部预览面板 (Ctrl+J)">
+        <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v12H2V2zm1 1v6h10V3H3zm0 7v3h10v-3H3z"/></svg>
+      </button>
+      <button id="btn-toggle-copilot" class="icon-btn active" title="切换右侧 AI Copilot">
+        <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v12H2V2zm1 1v10h6V3H3zm7 0v10h3V3h-3z"/></svg>
       </button>
     </div>
   </header>
 
-  <!-- Main Workbench -->
+  <!-- Main VS Code Workbench -->
   <div class="workbench">
     <!-- 1. Activity Bar (48px) -->
-    <nav class="activity-bar">
+    <aside class="activitybar">
       <div class="ab-top">
-        <button class="ab-btn active" data-side="chars" title="角色与差分 (Explorer)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19"/><circle cx="10" cy="7.5" r="3.2"/><path d="M20 19v-1.5a3.5 3.5 0 0 0-2.5-3.35"/><path d="M15.5 4.4a3.2 3.2 0 0 1 0 6.2"/></svg>
+        <button class="ab-btn active" data-side="explorer" title="项目资源管理器 (媒体库 / 角色 / 剧本)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6z"/>
+          </svg>
         </button>
-        <button class="ab-btn" data-side="voices" title="本地音色库 (Voices)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7"/></svg>
+        <button class="ab-btn" data-side="voices" title="本地音色库 & 捏音色">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/>
+            <path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v3M8 21h8"/>
+          </svg>
         </button>
-        <button class="ab-btn" data-side="media" title="工程素材库 (Assets)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-6 6-2.5-2.5L3 19"/></svg>
+        <button class="ab-btn" data-side="logparser" title="跑团记录解析 (海豹骰 / QQ)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="8" y1="13" x2="16" y2="13"/>
+            <line x1="8" y1="17" x2="13" y2="17"/>
+          </svg>
         </button>
       </div>
       <div class="ab-bottom">
-        <button id="btnAgentSettingsAb" class="ab-btn" title="AI 导演模型设置">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <button class="ab-btn" id="btn-ab-settings" title="设置 (项目 / TTS / 动画 / 导出 / AI)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
         </button>
-      </div>
-    </nav>
-
-    <!-- 2. Primary Sidebar (260px) -->
-    <aside id="sidebar" class="sidebar">
-      <!-- Characters Panel -->
-      <div id="side-chars" class="side-panel active">
-        <div class="side-header">
-          <span>角色与差分</span>
-          <div class="side-actions">
-            <span id="charCountLabel" class="count-badge">0</span>
-            <button id="btnRefreshProject" class="icon-btn-sm" title="刷新工程">
-              <svg viewBox="0 0 16 16" fill="currentColor"><path d="M13.45 5.6A5.5 5.5 0 0 0 3.1 6.5H2a6.5 6.5 0 0 1 12.16-1.6l.84-.84V7.5h-3.44l1.89-1.9zM2.55 10.4a5.5 5.5 0 0 0 10.35-.9H14a6.5 6.5 0 0 1-12.16 1.6l-.84.84V8.5h3.44l-1.89 1.9z"/></svg>
-            </button>
-          </div>
-        </div>
-        <div id="charList" class="tree-list"></div>
-      </div>
-
-      <!-- Voices Panel -->
-      <div id="side-voices" class="side-panel">
-        <div class="side-header">
-          <span>本地音色库</span>
-          <div class="side-actions">
-            <button id="btnOpenDesign" class="icon-btn-sm accent" title="打开声线捏脸台">
-              <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5"/></svg>
-              <span>捏音色</span>
-            </button>
-          </div>
-        </div>
-        <div class="side-search">
-          <input id="voiceSearch" type="text" placeholder="筛选音色名称或标签..." />
-        </div>
-        <div id="voiceList" class="tree-list"></div>
-      </div>
-
-      <!-- Media Assets Panel -->
-      <div id="side-media" class="side-panel">
-        <div class="side-header">
-          <span>工程素材库</span>
-          <span id="mediaCountLabel" class="count-badge">0</span>
-        </div>
-        <div id="mediaGrid" class="asset-grid"></div>
       </div>
     </aside>
 
-    <!-- 3. Editor Group + Bottom Preview Panel -->
-    <section class="editor-column">
-      <!-- Editor Tabs -->
-      <div class="editor-tabs">
-        <div class="tabs-left">
-          <button id="btnViewBoard" class="ed-tab active">
-            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M2 3h12v2H2V3zm0 4h12v2H2V7zm0 4h12v2H2v-2z"/></svg>
-            <span>分镜表</span>
-          </button>
-          <button id="btnViewCode" class="ed-tab">
-            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M5.85 4.15L2 8l3.85 3.85.7-.7L3.4 8l3.15-3.15-.7-.7zm4.3 0l-.7.7L12.6 8l-3.15 3.15.7.7L14 8l-3.85-3.85z"/></svg>
-            <span>RGL 源码</span>
-          </button>
-        </div>
-        <div class="tabs-right">
-          <span id="selectionInfo" class="muted-xs"></span>
-          <button id="btnClearSelect" class="icon-btn-sm" style="display:none;">清除选中</button>
-          <button id="btnSaveRgl" class="icon-text-btn primary" title="保存并校验 RGL (Ctrl+S)">
-            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M13.35 3.65l-1-1A1 1 0 0 0 11.65 2.35H3a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V4.35a1 1 0 0 0-.65-.7zM11 3.5v3H5v-3h6zm2 9.5H3v-9h1v3.5h8V4h.2l.8.8V13z"/></svg>
-            <span>保存并校验</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Breadcrumb -->
-      <div class="breadcrumb">
-        <span id="bcProject">-</span>
-        <span class="bc-sep">&gt;</span>
-        <span id="bcScript">-</span>
-        <span id="validationBanner" class="bc-status"></span>
-      </div>
-
-      <!-- Main Editor Canvas -->
-      <div class="editor-body">
-        <!-- Storyboard Table -->
-        <div id="boardView" class="board-view">
-          <div id="boardRows" class="board-rows"></div>
-        </div>
-
-        <!-- Code Editor with Line Gutter -->
-        <div id="codeView" class="code-view" style="display:none;">
-          <pre id="codeGutter" class="code-gutter" aria-hidden="true">1</pre>
-          <textarea id="rglTextarea" spellcheck="false" wrap="off"></textarea>
-        </div>
-      </div>
-
-      <!-- Bottom Panel: 1080p Preview (Collapsible like VS Code Terminal) -->
-      <div id="bottomPanel" class="bottom-panel">
-        <div class="panel-header">
-          <div class="panel-tabs">
-            <span class="panel-tab active">实时预览 (1080p)</span>
-          </div>
-          <span id="previewMeta" class="muted-xs">点击任意台词行的预览图标即可渲染该帧</span>
-          <div class="panel-actions">
-            <button id="btnRenderCurrent" class="icon-btn-sm" title="渲染选中行">渲染当前行</button>
-            <button id="btnClosePreview" class="icon-btn-sm" title="收起面板">
-              <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 8.7l3.65-3.65.7.7L8 10.1 3.65 5.75l.7-.7L8 8.7z"/></svg>
+    <!-- 2. Left Sidebar (270px) -->
+    <aside class="sidebar" id="left-sidebar">
+      <!-- Explorer View: Exact 3-tree parity with original 回声工坊 -->
+      <div class="side-view active" id="side-explorer">
+        <div class="side-header">
+          <span>资源管理器</span>
+          <div class="side-actions">
+            <button id="btn-side-refresh" class="icon-btn sm" title="刷新工程">
+              <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M13.451 5.609l-.579-.939-1.068.812-.076.094c-.335.415-.927 1.341-1.124 2.876l-.021.165.033.163.071.345c0 1.654-1.346 3-3 3-.795 0-1.545-.311-2.107-.868-.563-.567-.873-1.317-.873-2.111 0-1.431 1.007-2.632 2.351-2.929v2.267l2.5-2.5-2.5-2.5v2.054C4.977 5.915 3.5 7.624 3.5 9.654c0 2.481 2.019 4.5 4.5 4.5s4.5-2.019 4.5-4.5c0-.662-.147-1.29-.406-1.854l1.357-2.191z"/></svg>
+            </button>
+            <button id="btn-side-proj-cfg" class="icon-btn sm" title="项目设置">
+              <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M9.1 4.4L8.6 2H7.4l-.5 2.4-.7.3-2-1.3-.9.8 1.3 2-.2.7-2.4.5v1.2l2.4.5.3.8-1.3 2 .8.8 2-1.3.8.3.4 2.3h1.2l.5-2.4.8-.3 2 1.3.8-.8-1.3-2 .3-.8 2.3-.4V7.4l-2.4-.5-.3-.8 1.3-2-.8-.8-2 1.3-.7-.2zM8 10a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>
             </button>
           </div>
         </div>
-        <div class="preview-stage">
-          <img id="previewImg" alt="预览帧" style="display:none;" />
-          <div id="previewPlaceholder" class="preview-placeholder">
-            点击上方分镜表中的 <b>预览</b> 图标，实时渲染 1920×1080 分镜画面
+        <div class="side-body explorer-trees">
+          <!-- Tree 1: 媒体库 (MediaDef) -->
+          <div class="tree-section open" id="tree-mediadef">
+            <div class="tree-header" data-toggle="tree-mediadef">
+              <span class="tree-chevron">▾</span>
+              <span class="tree-title">媒体库 (MediaDef)</span>
+              <span class="tree-count" id="count-mediadef">0</span>
+            </div>
+            <div class="tree-children" id="tree-mediadef-list"></div>
+          </div>
+
+          <!-- Tree 2: 角色配置 (CharTable) -->
+          <div class="tree-section open" id="tree-chartab">
+            <div class="tree-header" data-toggle="tree-chartab">
+              <span class="tree-chevron">▾</span>
+              <span class="tree-title">角色配置 (CharTable)</span>
+              <div class="tree-header-btns">
+                <button id="btn-add-char" class="tree-mini-btn" title="新增角色">+</button>
+                <span class="tree-count" id="count-chartab">0</span>
+              </div>
+            </div>
+            <div class="tree-children" id="tree-chartab-list"></div>
+          </div>
+
+          <!-- Tree 3: 剧本文件 (RplGenLog) -->
+          <div class="tree-section open" id="tree-logfile">
+            <div class="tree-header" data-toggle="tree-logfile">
+              <span class="tree-chevron">▾</span>
+              <span class="tree-title">剧本文件 (RplGenLog)</span>
+              <div class="tree-header-btns">
+                <button id="btn-add-script" class="tree-mini-btn" title="新建空白剧本">+</button>
+                <span class="tree-count" id="count-logfile">0</span>
+              </div>
+            </div>
+            <div class="tree-children" id="tree-logfile-list"></div>
           </div>
         </div>
       </div>
-    </section>
 
-    <!-- 4. Right Auxiliary Bar: Copilot Chat -->
-    <aside id="copilotPane" class="copilot-pane">
+      <!-- Voices View -->
+      <div class="side-view" id="side-voices">
+        <div class="side-header">
+          <span>本地音色库</span>
+          <div class="side-actions">
+            <button id="btn-open-voice-design" class="icon-btn sm" title="捏新音色 (Qwen3 VoiceDesign)">
+              <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.4"/></svg>
+            </button>
+            <button id="btn-refresh-voices" class="icon-btn sm" title="刷新音色库">
+              <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M13.451 5.609l-.579-.939-1.068.812-.076.094c-.335.415-.927 1.341-1.124 2.876l-.021.165.033.163.071.345c0 1.654-1.346 3-3 3-.795 0-1.545-.311-2.107-.868-.563-.567-.873-1.317-.873-2.111 0-1.431 1.007-2.632 2.351-2.929v2.267l2.5-2.5-2.5-2.5v2.054C4.977 5.915 3.5 7.624 3.5 9.654c0 2.481 2.019 4.5 4.5 4.5s4.5-2.019 4.5-4.5c0-.662-.147-1.29-.406-1.854l1.357-2.191z"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="side-body" id="voice-list"></div>
+      </div>
+
+      <!-- Log Parser View -->
+      <div class="side-view" id="side-logparser">
+        <div class="side-header">
+          <span>跑团记录解析</span>
+        </div>
+        <div class="side-body pad-10">
+          <p class="side-desc">支持海豹骰 (SealDice) / QQ 聊天记录。自动保留括号场外发言与骰子指令为注释，并生成原生 <code>&lt;dice&gt;:</code> 动画。</p>
+          <div class="row-actions" style="margin-bottom:8px">
+            <button id="btn-pick-log-file" class="vsc-btn full">从本地选择 .txt / .json 文件...</button>
+          </div>
+          <label class="field-lbl">或直接粘贴原始聊天记录</label>
+          <textarea id="side-log-input" rows="11" placeholder="粘贴 QQ / 海豹骰跑团记录..."></textarea>
+          <label class="check-row"><input type="checkbox" id="side-log-tts" checked /> 对话末尾附加 <code>{*}</code> 待合成标记</label>
+          <label class="check-row"><input type="checkbox" id="side-log-split" checked /> 长句自动按句号分段</label>
+          <div class="row-actions" style="margin-top:8px">
+            <button id="btn-side-parse-new" class="vsc-btn primary full">解析并新建剧本</button>
+          </div>
+          <div class="row-actions" style="margin-top:6px">
+            <button id="btn-side-parse-replace" class="vsc-btn full">解析并写入当前打开的剧本</button>
+          </div>
+          <div id="side-log-summary" class="side-summary"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 3. Center Editor Area (Multi-Tab Workbench + Bottom Frame Preview) -->
+    <main class="editor-area">
+      <!-- Dynamic Multi-Tab Bar -->
+      <div class="editor-tabs" id="editor-tabs"></div>
+
+      <!-- Editor Viewport (renders active tab: Script / Media / Character / Settings / Welcome) -->
+      <div class="editor-viewport" id="editor-viewport">
+        <!-- View A: Welcome -->
+        <div class="ed-view active" id="view-welcome">
+          <div class="welcome-box">
+            <h2>TRPG-Replay Studio</h2>
+            <p class="muted">本地离线跑团 Replay 制作工作台 · 完整兼容回声工坊工程格式 (.rgpj)</p>
+            <div class="welcome-actions">
+              <button class="vsc-btn primary" data-action="new-project">新建工程</button>
+              <button class="vsc-btn" data-action="open-project">打开 .rgpj 工程</button>
+              <button class="vsc-btn" data-action="open-settings">打开设置</button>
+            </div>
+            <p class="muted small">点击左侧资源管理器中的「媒体库」「角色配置」「剧本文件」即可在主编辑区打开对应标签页。</p>
+          </div>
+        </div>
+
+        <!-- View B: Script Editor (Storyboard + RGL Code) -->
+        <div class="ed-view" id="view-script">
+          <div class="sub-toolbar">
+            <div class="seg-group">
+              <button class="seg-btn active" data-script-mode="storyboard">分镜表</button>
+              <button class="seg-btn" data-script-mode="code">RGL 源码</button>
+            </div>
+            <span class="sub-sep"></span>
+            <span id="script-meta-label" class="sub-meta"></span>
+            <div class="sub-right">
+              <button id="btn-script-audit" class="vsc-btn sm">音频质检</button>
+              <button id="btn-script-synth" class="vsc-btn sm">一键合成</button>
+              <button id="btn-script-save" class="vsc-btn sm primary">保存 RGL (Ctrl+S)</button>
+            </div>
+          </div>
+          <div class="script-body">
+            <!-- Storyboard -->
+            <div class="script-pane active" id="pane-storyboard">
+              <div class="sb-header">
+                <span class="c-chk"><input type="checkbox" id="sb-check-all" /></span>
+                <span class="c-ln">#</span>
+                <span class="c-spk">说话人 / 指令</span>
+                <span class="c-emo">情绪</span>
+                <span class="c-txt">台词 / 内容</span>
+                <span class="c-aud">音频</span>
+                <span class="c-act">操作</span>
+              </div>
+              <div class="sb-list" id="storyboard-list"></div>
+            </div>
+            <!-- Code -->
+            <div class="script-pane" id="pane-code">
+              <div class="code-wrap">
+                <div class="code-gutter" id="code-gutter">1</div>
+                <textarea id="rgl-editor" spellcheck="false" wrap="off"></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- View C: MediaDef Editor (Left item list + Center Live Canvas + Right Schema Form) -->
+        <div class="ed-view" id="view-media">
+          <div class="split-3">
+            <!-- Left: Media items in this category -->
+            <div class="s3-list-col">
+              <div class="s3-col-hdr">
+                <span id="media-cat-title">媒体列表</span>
+                <div class="s3-hdr-btns">
+                  <select id="media-new-type" class="mini-select" title="新增媒体子类"></select>
+                  <button id="btn-media-add" class="vsc-btn sm primary">+ 新增</button>
+                </div>
+              </div>
+              <div class="s3-list" id="media-item-list"></div>
+            </div>
+            <!-- Center: Live 1080p Canvas Preview -->
+            <div class="s3-preview-col">
+              <div class="s3-col-hdr">
+                <span id="media-preview-label">画布预览</span>
+                <div class="s3-hdr-btns">
+                  <button id="btn-media-refresh-preview" class="vsc-btn sm">刷新预览</button>
+                  <button id="btn-media-rename" class="vsc-btn sm">重命名</button>
+                  <button id="btn-media-delete" class="vsc-btn sm danger">删除</button>
+                </div>
+              </div>
+              <div class="s3-canvas-wrap" id="media-canvas-wrap">
+                <div class="canvas-placeholder">从左侧选择一个媒体对象查看实时渲染效果</div>
+              </div>
+              <div class="s3-preview-footer" id="media-preview-info"></div>
+            </div>
+            <!-- Right: Full Schema Parameter Editor -->
+            <div class="s3-form-col">
+              <div class="s3-col-hdr">
+                <span>参数配置</span>
+                <button id="btn-media-save" class="vsc-btn sm primary">保存修改</button>
+              </div>
+              <div class="s3-form-body" id="media-form-body"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- View D: Character Editor (Left subtypes + Center Live Composite Preview + Right Form) -->
+        <div class="ed-view" id="view-char">
+          <div class="split-3">
+            <!-- Left: Subtypes -->
+            <div class="s3-list-col">
+              <div class="s3-col-hdr">
+                <span id="char-ed-title">角色差分</span>
+                <button id="btn-char-add-sub" class="vsc-btn sm primary">+ 新增差分</button>
+              </div>
+              <div class="s3-list" id="char-subtype-list"></div>
+              <div class="s3-col-ftr">
+                <button id="btn-char-rename-all" class="vsc-btn sm">重命名角色</button>
+                <button id="btn-char-delete-all" class="vsc-btn sm danger">删除角色</button>
+              </div>
+            </div>
+            <!-- Center: Live Animation + Bubble Composite Preview -->
+            <div class="s3-preview-col">
+              <div class="s3-col-hdr">
+                <span id="char-preview-label">立绘与气泡预览</span>
+                <div class="s3-hdr-btns">
+                  <button id="btn-char-refresh-preview" class="vsc-btn sm">刷新预览</button>
+                  <button id="btn-char-del-sub" class="vsc-btn sm danger">删除当前差分</button>
+                </div>
+              </div>
+              <div class="s3-canvas-wrap" id="char-canvas-wrap">
+                <div class="canvas-placeholder">选择差分查看立绘与气泡组合效果</div>
+              </div>
+              <div class="s3-preview-footer" id="char-preview-info"></div>
+            </div>
+            <!-- Right: Character Parameter Form -->
+            <div class="s3-form-col">
+              <div class="s3-col-hdr">
+                <span>差分参数</span>
+                <button id="btn-char-save" class="vsc-btn sm primary">保存差分</button>
+              </div>
+              <div class="s3-form-body" id="char-form-body"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- View E: Full Multi-Category Settings (Project / Local TTS / BIA / Edit / Export / AI) -->
+        <div class="ed-view" id="view-settings">
+          <div class="settings-layout">
+            <div class="settings-nav" id="settings-nav">
+              <button class="snav-item active" data-scat="project">项目设置 (Project)</button>
+              <button class="snav-item" data-scat="tts">本地语音合成 (TTS)</button>
+              <button class="snav-item" data-scat="bia">内置动画与骰子 (BIA)</button>
+              <button class="snav-item" data-scat="edit">编辑器与导入 (Edit)</button>
+              <button class="snav-item" data-scat="export">预览与视频导出 (Export)</button>
+              <button class="snav-item" data-scat="ai">AI 导演助手 (Copilot)</button>
+            </div>
+            <div class="settings-content">
+              <div class="settings-hdr">
+                <span id="settings-cat-title">项目设置 (Project)</span>
+                <button id="btn-settings-save" class="vsc-btn primary">保存当前分类设置</button>
+              </div>
+              <div class="settings-body" id="settings-body"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Collapsible 1080p Script Frame Preview Panel -->
+      <section class="bottom-panel" id="bottom-panel">
+        <div class="panel-header">
+          <div class="panel-tabs">
+            <button class="ptab active">单帧预览 (1080p)</button>
+          </div>
+          <div class="panel-controls">
+            <span id="preview-meta" class="muted">点击分镜表任意行渲染对应画面</span>
+            <button id="btn-rerender-frame" class="vsc-btn sm">刷新帧</button>
+            <button id="btn-close-bottom" class="icon-btn sm" title="折叠面板">×</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="preview-canvas-box">
+            <img id="preview-img" alt="Frame preview" />
+            <div id="preview-placeholder" class="canvas-placeholder">在剧本分镜表中点击任意一行或“预览帧”按钮查看 1080p 渲染画面</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 4. Right Auxiliary Bar (AI Copilot, 330px) -->
+    <aside class="copilot-pane" id="copilot-pane">
       <div class="side-header">
-        <span>AI 导演</span>
+        <span>AI COPILOT</span>
         <div class="side-actions">
-          <span id="agentModelBadge" class="model-tag">未配置</span>
-          <button id="btnClearChat" class="icon-btn-sm" title="清空会话">
-            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M10 3h3v1h-1v9l-1 1H4l-1-1V4H2V3h3V2a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1zM9 2H6v1h3V2zM4 13h7V4H4v9z"/></svg>
+          <button id="btn-clear-chat" class="icon-btn sm" title="清空会话">
+            <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M10 3h3v1h-1v9l-1 1H4l-1-1V4H2V3h3V2a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1zM9 2H6v1h3V2zM4 13h7V4H4v9zm2-8H5v7h1V5zm2 0H7v7h1V5zm2 0H9v7h1V5z"/></svg>
           </button>
-          <button id="btnAgentSettings" class="icon-btn-sm" title="模型 API 设置">
-            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M9.1 4.4L8.6 2H7.4l-.5 2.4-.7.3-2-1.3-.9.8 1.3 2-.2.7-2.4.5v1.2l2.4.5.3.8-1.3 2 .8.8 2-1.3.8.3.4 2.3h1.2l.5-2.4.8-.3 2 1.3.8-.8-1.3-2 .3-.8 2.3-.4V7.4l-2.4-.5-.3-.8 1.3-2-.8-.8-2 1.3-.7-.2zM8 10a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>
+          <button id="btn-copilot-settings" class="icon-btn sm" title="AI 模型配置">
+            <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M9.1 4.4L8.6 2H7.4l-.5 2.4-.7.3-2-1.3-.9.8 1.3 2-.2.7-2.4.5v1.2l2.4.5.3.8-1.3 2 .8.8 2-1.3.8.3.4 2.3h1.2l.5-2.4.8-.3 2 1.3.8-.8-1.3-2 .3-.8 2.3-.4V7.4l-2.4-.5-.3-.8 1.3-2-.8-.8-2 1.3-.7-.2zM8 10a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>
           </button>
         </div>
       </div>
 
-      <div id="chatMessages" class="chat-messages">
-        <div class="chat-entry assistant">
-          <div class="chat-head">AI 导演</div>
-          <div class="chat-content">可以直接操作当前工程：解析海豹/QQ Log、润色剧本、标注情绪、单句重抽、音频质检与导出 MP4。<br/><br/>在左侧分镜表勾选台词行后发送指令，将自动聚焦处理所选片段。</div>
+      <div class="chat-messages" id="chat-messages">
+        <div class="chat-msg assistant">
+          <div class="msg-role">COPILOT</div>
+          <div class="msg-body">已接入 16 个回声工坊 MCP 工具。可直接下达指令：
+• 标注情绪标签或修改角色差分
+• 批量合成配音并自动质检重抽
+• 选中分镜行后定向修改台词或重抽语音</div>
         </div>
       </div>
 
-      <div class="copilot-footer">
-        <div class="quick-prompts">
-          <button class="chip" data-prompt="请先查看当前工程和剧本，帮我把台词的悬疑节奏润色一下，并在关键转折处加上合适的 #低语 / #惊恐 / #严肃 / #吐槽 情绪标签。">智能标情绪</button>
-          <button class="chip" data-prompt="请把当前选中的台词改写得更有画面感和口语表现力，然后写回剧本。">润色选中行</button>
-          <button class="chip" data-prompt="请对当前剧本执行音频质检，如果有吞字或静音异常就自动换 seed 重抽。">质检修复音频</button>
-        </div>
-        <div class="chat-box">
-          <div class="chat-ctx" id="chatContextBar">上下文：整集剧本</div>
-          <textarea id="chatInput" rows="3" placeholder="输入导演指令... (Ctrl+Enter 发送)"></textarea>
-          <div class="chat-box-bar">
-            <span class="muted-xs">Ctrl+Enter 发送</span>
-            <button id="btnSendChat" class="icon-text-btn primary">发送</button>
-          </div>
+      <div class="chat-input-box">
+        <div class="chat-context-bar" id="chat-context-bar"></div>
+        <textarea id="chat-input" rows="3" placeholder="输入导演指令... (Enter 发送, Shift+Enter 换行)"></textarea>
+        <div class="chat-footer">
+          <span class="chat-hint" id="chat-model-hint">未配置模型</span>
+          <button id="btn-send-chat" class="vsc-btn sm primary">发送</button>
         </div>
       </div>
     </aside>
@@ -226,206 +447,85 @@
   <!-- 5. VS Code Status Bar (22px) -->
   <footer class="statusbar">
     <div class="sb-left">
-      <div class="sb-remote">TRPG-Replay</div>
-      <div id="ttsBadge" class="sb-item clickable" title="点击刷新本地 TTS 服务状态">
-        <span class="sb-dot"></span>
-        <span id="ttsBadgeText">TTS 检测中...</span>
-      </div>
+      <button id="status-tts-btn" class="sb-item" title="点击刷新本地 TTS 状态">
+        <span class="sb-dot offline" id="tts-dot"></span>
+        <span id="tts-status-text">TTS: 检测中</span>
+      </button>
+      <button id="btn-unload-vram" class="sb-item" title="释放 RTX 3080 显存">卸载显存</button>
+      <span class="sb-item muted" id="status-project-path">未打开工程</span>
     </div>
     <div class="sb-right">
-      <span id="sbStats" class="sb-item">0 行</span>
-      <span class="sb-item">RGL</span>
+      <span class="sb-item" id="status-resolution">1920×1080 @ 30fps</span>
+      <span class="sb-item" id="status-lines">0 行</span>
       <span class="sb-item">UTF-8</span>
     </div>
   </footer>
 
-  <audio id="globalAudio" style="display:none;"></audio>
-  <div id="toast" class="toast"></div>
-
-  <!-- MODAL 1: Import SealDice / QQ Raw Log -->
-  <div id="modalLog" class="modal-backdrop" style="display:none;">
-    <div class="modal modal-lg">
+  <!-- Modal: Voice Design Studio -->
+  <div class="modal-backdrop hidden" id="modal-voice-design">
+    <div class="modal wide">
       <div class="modal-header">
-        <h3>导入海豹骰 / QQ 原始跑团记录</h3>
-        <button class="modal-close" data-close="modalLog">✕</button>
+        <span>捏新音色 (Qwen3-TTS VoiceDesign)</span>
+        <button class="icon-btn sm modal-close">×</button>
       </div>
       <div class="modal-body">
-        <p class="muted-xs" style="margin-bottom:8px;">
-          规则：括号场外话 → <code># [OOC]</code> 注释保留；海豹指令 → <code># [CMD]</code> 注释保留；骰娘检定 → 原生 <code>&lt;dice&gt;</code> 动画 + <code># [DICE]</code> 注释不读口语。
-        </p>
-        <textarea id="rawLogInput" rows="9" placeholder="粘贴 QQ 群聊天导出或海豹骰 Log..."></textarea>
-        <div class="modal-row" style="margin-top:8px;">
-          <label class="inline-chk"><input type="checkbox" id="chkLogTts" checked /> 行尾加 <code>{*}</code> 待配音标记</label>
-          <label class="inline-chk"><input type="checkbox" id="chkLogSplit" checked /> 超长段落自动切分（&gt;65字）</label>
-          <button id="btnRunParseLog" class="icon-text-btn primary">解析为 RGL</button>
+        <div class="form-grid-2">
+          <div><label>音色 ID (英文/下划线)</label><input id="vd-id" placeholder="如 detective_calm" /></div>
+          <div><label>显示名称</label><input id="vd-name" placeholder="如 沉稳侦探" /></div>
         </div>
-        <div id="parsedLogMeta" class="muted-xs" style="margin:8px 0 4px;"></div>
-        <textarea id="parsedLogOutput" rows="8" placeholder="解析后的 RGL 剧本..."></textarea>
+        <label>声音特征描述 (自然语言)</label>
+        <textarea id="vd-desc" rows="2" placeholder="例如：30岁男性，低沉克制、带有轻微烟嗓和冷静叙事感，语速适中"></textarea>
+        <label>参考音频台词 (建议 15-30 字中文)</label>
+        <textarea id="vd-text" rows="2">雨夜的书店里只剩下一盏台灯亮着，桌上的账簿翻到了最后一页。</textarea>
+        <div class="form-grid-4">
+          <div><label>Seed</label><input id="vd-seed" type="number" value="42" /></div>
+          <div><label>Temperature</label><input id="vd-temp" type="number" step="0.05" value="0.9" /></div>
+          <div><label>Top P</label><input id="vd-topp" type="number" step="0.05" value="1.0" /></div>
+          <div><label>Rep Penalty</label><input id="vd-rep" type="number" step="0.05" value="1.05" /></div>
+        </div>
+        <div id="vd-audio-box" class="vd-audio-box hidden">
+          <audio id="vd-audio" controls></audio>
+        </div>
       </div>
       <div class="modal-footer">
-        <button class="btn-flat" data-close="modalLog">取消</button>
-        <button id="btnApplyParsedLog" class="btn-primary">写入剧本编辑器</button>
+        <button id="btn-vd-rand" class="vsc-btn">随机 Seed</button>
+        <button id="btn-vd-preview" class="vsc-btn">试听抽卡</button>
+        <button id="btn-vd-save" class="vsc-btn primary">保存到音色库</button>
       </div>
     </div>
   </div>
 
-  <!-- MODAL 2: Voice Design Studio -->
-  <div id="modalDesign" class="modal-backdrop" style="display:none;">
+  <!-- Modal: New Project -->
+  <div class="modal-backdrop hidden" id="modal-new-project">
     <div class="modal">
       <div class="modal-header">
-        <h3>声线捏脸台 (Qwen3-TTS VoiceDesign)</h3>
-        <button class="modal-close" data-close="modalDesign">✕</button>
+        <span>新建回声工坊工程 (.rgpj)</span>
+        <button class="icon-btn sm modal-close">×</button>
       </div>
-      <div class="modal-body form-grid">
-        <label>音色 ID (英文)
-          <input id="vdId" type="text" value="custom_voice_01" />
-        </label>
-        <label>中文显示名
-          <input id="vdName" type="text" value="自定义角色" />
-        </label>
-        <label>性别
-          <select id="vdGender">
-            <option value="female">女</option>
-            <option value="male">男</option>
-            <option value="neutral">中性</option>
-          </select>
-        </label>
-        <label>年龄段
-          <select id="vdAge">
-            <option value="儿童">儿童</option>
-            <option value="少年少女">少年少女</option>
-            <option value="青年" selected>青年</option>
-            <option value="中年">中年</option>
-            <option value="老年">老年</option>
-          </select>
-        </label>
-        <label>音色质感
-          <select id="vdTimbre">
-            <option value="温润柔和">温润柔和</option>
-            <option value="清亮通透">清亮通透</option>
-            <option value="低沉磁性">低沉磁性</option>
-            <option value="沙哑粗犷">沙哑粗犷</option>
-            <option value="冷静干练">冷静干练</option>
-            <option value="甜美软萌">甜美软萌</option>
-            <option value="诡秘阴郁">诡秘阴郁</option>
-            <option value="机械电子感">机械电子感</option>
-          </select>
-        </label>
-        <label>情绪底色
-          <select id="vdMood">
-            <option value="悬疑低语">悬疑低语</option>
-            <option value="平静自然">平静自然</option>
-            <option value="严肃冷峻">严肃冷峻</option>
-            <option value="热情开朗">热情开朗</option>
-            <option value="温柔治愈">温柔治愈</option>
-            <option value="戏谑吐槽">戏谑吐槽</option>
-          </select>
-        </label>
-        <label>默认引擎
-          <select id="vdEngine">
-            <option value="qwen3">Qwen3-TTS (自然)</option>
-            <option value="indextts2">IndexTTS2 (强演技)</option>
-          </select>
-        </label>
-        <label>随机种子 (Seed)
-          <div style="display:flex;gap:4px;">
-            <input id="vdSeed" type="number" value="42" style="flex:1;" />
-            <button id="btnVdRandSeed" class="btn-flat">随机</button>
-          </div>
-        </label>
-        <label>创意度 Temp (<span id="vdTempVal">0.90</span>)
-          <input id="vdTemp" type="range" min="0.3" max="1.5" step="0.05" value="0.90" />
-        </label>
-        <label>语种
-          <select id="vdLang">
-            <option value="Chinese">中文</option>
-            <option value="English">英文</option>
-            <option value="Japanese">日文</option>
-          </select>
-        </label>
-        <label class="full-span">自然语言音色指令
-          <textarea id="vdDesc" rows="3"></textarea>
-        </label>
-        <label class="full-span">参考样本台词
-          <textarea id="vdSample" rows="2">雨声敲打着旧书店的玻璃窗，柜台上的油灯微微摇曳，仿佛在等待某位迟到的访客。</textarea>
-        </label>
-        <div id="vdStatus" class="full-span muted-xs"></div>
+      <div class="modal-body">
+        <label>工程名称</label>
+        <input id="np-name" value="新跑团工程" />
+        <label>保存路径 (.rgpj)</label>
+        <div class="input-with-btn">
+          <input id="np-path" placeholder="例如 F:\code\coc\TRPG-Replay\sample_project\my_game.rgpj" />
+          <button id="btn-np-browse" class="vsc-btn sm">浏览...</button>
+        </div>
+        <div class="form-grid-3">
+          <div><label>宽度</label><input id="np-width" type="number" value="1920" /></div>
+          <div><label>高度</label><input id="np-height" type="number" value="1080" /></div>
+          <div><label>帧率 (FPS)</label><input id="np-fps" type="number" value="30" /></div>
+        </div>
+        <label class="check-row"><input type="checkbox" id="np-template" checked /> 初始化默认黑底、字体、气泡与 KP 角色模板</label>
       </div>
       <div class="modal-footer">
-        <button class="btn-flat" data-close="modalDesign">取消</button>
-        <button id="btnVdPreview" class="btn-flat">仅试听抽卡</button>
-        <button id="btnVdSave" class="btn-primary">保存到音色库</button>
+        <button class="vsc-btn modal-close">取消</button>
+        <button id="btn-np-create" class="vsc-btn primary">创建工程</button>
       </div>
     </div>
   </div>
 
-  <!-- MODAL 3: Edit Character Voice -->
-  <div id="modalChar" class="modal-backdrop" style="display:none;">
-    <div class="modal modal-sm">
-      <div class="modal-header">
-        <h3 id="mcTitle">编辑角色音色</h3>
-        <button class="modal-close" data-close="modalChar">✕</button>
-      </div>
-      <div class="modal-body form-grid">
-        <input id="mcName" type="hidden" />
-        <input id="mcSubtype" type="hidden" />
-        <label class="full-span">绑定本地音色
-          <select id="mcVoice"></select>
-        </label>
-        <label>合成引擎
-          <select id="mcEngine">
-            <option value="qwen3">Qwen3-TTS</option>
-            <option value="indextts2">IndexTTS2</option>
-          </select>
-        </label>
-        <label>默认情绪
-          <select id="mcEmotion">
-            <option value="neutral">平静 (neutral)</option>
-            <option value="whisper">低语 (whisper)</option>
-            <option value="panic">惊恐 (panic)</option>
-            <option value="serious">严肃 (serious)</option>
-            <option value="angry">愤怒 (angry)</option>
-            <option value="sad">悲伤 (sad)</option>
-            <option value="happy">开心 (happy)</option>
-            <option value="sarcastic">吐槽 (sarcastic)</option>
-          </select>
-        </label>
-        <label class="full-span">语速倍率 (<span id="mcSpeedVal">1.00x</span>)
-          <input id="mcSpeed" type="range" min="0.5" max="2.0" step="0.05" value="1.0" />
-        </label>
-      </div>
-      <div class="modal-footer">
-        <button class="btn-flat" data-close="modalChar">取消</button>
-        <button id="btnMcSave" class="btn-primary">保存</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL 4: AI Agent Settings -->
-  <div id="modalAgent" class="modal-backdrop" style="display:none;">
-    <div class="modal modal-sm">
-      <div class="modal-header">
-        <h3>AI 导演模型设置 (OpenAI 兼容)</h3>
-        <button class="modal-close" data-close="modalAgent">✕</button>
-      </div>
-      <div class="modal-body form-grid">
-        <label class="full-span">Base URL
-          <input id="agBaseUrl" type="text" placeholder="https://api.deepseek.com/v1" />
-        </label>
-        <label class="full-span">Model
-          <input id="agModel" type="text" placeholder="deepseek-chat" />
-        </label>
-        <label class="full-span">API Key（本地 Ollama 可留空）
-          <input id="agApiKey" type="password" placeholder="sk-..." />
-        </label>
-        <div id="agKeyHint" class="full-span muted-xs"></div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn-flat" data-close="modalAgent">取消</button>
-        <button id="btnAgSave" class="btn-primary">保存设置</button>
-      </div>
-    </div>
-  </div>
+  <div id="toast-container" class="toast-container"></div>
+  <audio id="global-audio" hidden></audio>
 
   <script src="/static/app.js"></script>
 </body>

@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import List, Optional
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
@@ -44,6 +45,100 @@ def _wait_for_server(port: int, timeout: float = 10.0) -> bool:
     return False
 
 
+class DesktopAPI:
+    """Native OS file/folder dialogs exposed to the frontend via window.pywebview.api."""
+
+    def __init__(self) -> None:
+        self._window = None
+
+    def bind(self, window) -> None:
+        self._window = window
+
+    def _default_dir(self, start_dir: Optional[str] = None) -> str:
+        if start_dir:
+            p = Path(start_dir).expanduser()
+            if p.is_file():
+                p = p.parent
+            if p.is_dir():
+                return str(p)
+        sample = REPO_ROOT / "sample_project"
+        return str(sample if sample.is_dir() else REPO_ROOT)
+
+    def open_project(self, start_dir: Optional[str] = None) -> Optional[str]:
+        import webview
+
+        if not self._window:
+            return None
+        res = self._window.create_file_dialog(
+            webview.OPEN_DIALOG,
+            directory=self._default_dir(start_dir),
+            allow_multiple=False,
+            file_types=("回声工坊工程 (*.rgpj)", "所有文件 (*.*)"),
+        )
+        return str(res[0]) if res else None
+
+    def save_project_as(self, default_name: str = "untitled.rgpj", start_dir: Optional[str] = None) -> Optional[str]:
+        import webview
+
+        if not self._window:
+            return None
+        if not default_name.endswith(".rgpj"):
+            default_name += ".rgpj"
+        res = self._window.create_file_dialog(
+            webview.SAVE_DIALOG,
+            directory=self._default_dir(start_dir),
+            save_filename=default_name,
+            file_types=("回声工坊工程 (*.rgpj)", "所有文件 (*.*)"),
+        )
+        if not res:
+            return None
+        path_str = str(res[0] if isinstance(res, (list, tuple)) else res)
+        if not path_str.lower().endswith(".rgpj"):
+            path_str += ".rgpj"
+        return path_str
+
+    def pick_folder(self, start_dir: Optional[str] = None) -> Optional[str]:
+        import webview
+
+        if not self._window:
+            return None
+        res = self._window.create_file_dialog(
+            webview.FOLDER_DIALOG,
+            directory=self._default_dir(start_dir),
+        )
+        return str(res[0]) if res else None
+
+    def pick_files(
+        self,
+        kind: str = "all",
+        allow_multiple: bool = True,
+        start_dir: Optional[str] = None,
+    ) -> List[str]:
+        import webview
+
+        if not self._window:
+            return []
+        ft_map = {
+            "scripts": ("回声工坊工程文件 (*.rgl;*.tsv;*.txt;*.csv)", "所有文件 (*.*)"),
+            "image": ("图片素材 (*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif)", "所有文件 (*.*)"),
+            "audio": ("音频素材 (*.wav;*.mp3;*.ogg;*.flac)", "所有文件 (*.*)"),
+            "font": ("字体文件 (*.ttf;*.otf;*.ttc)", "所有文件 (*.*)"),
+            "media": (
+                "媒体素材 (*.png;*.jpg;*.jpeg;*.webp;*.wav;*.mp3;*.ogg;*.ttf;*.otf)",
+                "所有文件 (*.*)",
+            ),
+            "log": ("跑团记录 (*.txt;*.json;*.log)", "所有文件 (*.*)"),
+            "all": ("所有文件 (*.*)",),
+        }
+        res = self._window.create_file_dialog(
+            webview.OPEN_DIALOG,
+            directory=self._default_dir(start_dir),
+            allow_multiple=allow_multiple,
+            file_types=ft_map.get(kind, ft_map["all"]),
+        )
+        return [str(p) for p in res] if res else []
+
+
 def main() -> None:
     import uvicorn
     import webview
@@ -66,16 +161,19 @@ def main() -> None:
         print("[TRPG-Replay Studio] Backend failed to start within timeout.", file=sys.stderr)
         sys.exit(1)
 
+    api = DesktopAPI()
     url = f"http://127.0.0.1:{port}/"
     window = webview.create_window(
         title="TRPG-Replay Studio",
         url=url,
-        width=1480,
-        height=900,
-        min_size=(1080, 680),
+        width=1500,
+        height=920,
+        min_size=(1120, 700),
         background_color="#181818",
         text_select=True,
+        js_api=api,
     )
+    api.bind(window)
 
     try:
         webview.start(debug=False)

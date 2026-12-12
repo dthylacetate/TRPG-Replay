@@ -7,6 +7,10 @@ venv/
 tts_venv/
 app_venv/
 
+# Local binaries (ffmpeg etc.)
+bin/
+*.exe
+
 # Local model checkpoints & TTS cache (too large for git)
 models/
 cache/

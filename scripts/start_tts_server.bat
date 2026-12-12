@@ -1,6 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0\.."
+set "PATH=%CD%\bin;%PATH%"
 
 echo ================================================
 echo   TRPG-Replay Local Dual-Engine TTS Server

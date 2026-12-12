@@ -1,0 +1,12 @@
+id: youth_scholar
+name: 斯文青年
+description: 温和斯文、清朗自然的24岁年轻男声，像大学研究生或年轻医生。
+default_engine: qwen3
+gender: male
+tags:
+- 调查员
+- 学者
+- 青年
+- 温和
+ref_audio: ref.wav
+ref_text: 这本手稿里的拉丁文拼写很奇怪，似乎是在刻意隐瞒某种仪式的具体日期。

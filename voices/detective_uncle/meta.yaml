@@ -1,0 +1,12 @@
+id: detective_uncle
+name: 沧桑侦探
+description: 略带沙哑、冷静老练、语速沉稳的35岁男性声音，像经验丰富的私家侦探。
+default_engine: qwen3
+gender: male
+tags:
+- 调查员
+- 侦探
+- 大叔
+- 冷静
+ref_audio: ref.wav
+ref_text: 别急着下结论，先看看门锁有没有被撬过的痕迹，这屋子里刚才绝对来过别人。

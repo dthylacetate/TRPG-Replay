@@ -1,0 +1,12 @@
+id: npc_oldman
+name: 诡秘老人
+description: 苍老低哑、语速偏慢、带着神秘气息的老年男声，适合守墓人或旅馆老老板。
+default_engine: qwen3
+gender: male
+tags:
+- npc
+- 老人
+- 神秘
+- 低哑
+ref_audio: ref.wav
+ref_text: 外乡人啊，天黑之后千万别往黑松林里看，那里的雾气会记住你们的名字。

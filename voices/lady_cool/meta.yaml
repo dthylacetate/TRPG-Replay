@@ -1,0 +1,12 @@
+id: lady_cool
+name: 清冷御姐
+description: 冷静知性、音色清澈低润、从容不迫的28岁御姐女声，适合神秘学教授或贵族女士。
+default_engine: qwen3
+gender: female
+tags:
+- 调查员
+- 御姐
+- 清冷
+- 知性
+ref_audio: ref.wav
+ref_text: 如果你还想活着离开这座庄园，最好现在就把那枚银质徽章放回原处。

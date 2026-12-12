@@ -1,0 +1,12 @@
+id: girl_lively
+name: 元气少女
+description: 清脆活泼、语调明快、充满好奇心的20岁年轻女声，适合活泼调查员或吐槽役。
+default_engine: qwen3
+gender: female
+tags:
+- 调查员
+- 少女
+- 活泼
+- 吐槽
+ref_audio: ref.wav
+ref_text: 哇，不是吧，咱们才刚进村十分钟就触发理智检定，这剧本也太刺激了一点！

@@ -21,6 +21,7 @@ voices/**/*.wav
 
 # Output & temporary files
 output/
+sample_project/audio/
 *.mp4
 *.log
 .DS_Store

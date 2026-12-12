@@ -1,0 +1,12 @@
+id: kp_calm
+name: 沉稳KP（旁白）
+description: 沉稳低沉、吐字清晰、略带悬疑感的中年男声，适合克苏鲁跑团KP旁白。
+default_engine: qwen3
+gender: male
+tags:
+- kp
+- 旁白
+- 沉稳
+- 悬疑
+ref_audio: ref.wav
+ref_text: 阿卡姆镇的雨从傍晚一直下到深夜，古老的钟楼传来沉闷的敲击声，街道上空无一人。

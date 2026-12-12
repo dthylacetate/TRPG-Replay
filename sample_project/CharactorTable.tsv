@@ -1,0 +1,8 @@
+Name	Subtype	Animation	Bubble	Voice	SpeechRate	PitchRate	Header	HitPoint
+KP	default	果汁	气泡右	Local::qwen3:kp_calm	0	0	Init	Init
+陈探长	default	张安翔	气泡左	Local::qwen3:detective_uncle	0	0	Init	Init
+林博士	default	伊可头像	自适应蓝	Local::qwen3:youth_scholar	0	0	Init	Init
+苏小桃	default	伊可	气泡左	Local::qwen3:girl_lively	0	0	Init	Init
+白教授	default	面露难色	气泡右	Local::qwen3:lady_cool	0	0	Init	Init
+守墓人	default	KP头像	气泡右	Local::qwen3:npc_oldman	-50	0	Init	Init
+大字	default	NA	全屏大字	NA	NA	NA	Init	Init

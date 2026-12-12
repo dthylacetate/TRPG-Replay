@@ -2243,7 +2243,7 @@ function renderManualView() {
     const matched = guides.filter((g) => {
       if (!q) return true;
       const hay = [
-        g.title, g.tag, g.summary,
+        g.title, g.tag, g.summary, g.tip || "",
         ...(g.sections || []).flatMap((s) => [s.heading, ...(s.bullets || [])]),
       ].join(" ").toLowerCase();
       return hay.includes(q);
@@ -2253,22 +2253,52 @@ function renderManualView() {
       body.innerHTML = `<div class="canvas-placeholder">没有匹配的操作指南，请清空搜索关键词重试。</div>`;
       return;
     }
-    for (const g of matched) {
+
+    const fmtBold = (txt) => esc(txt).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+    const layout = document.createElement("div");
+    layout.className = "guide-layout";
+
+    const toc = document.createElement("nav");
+    toc.className = "guide-toc";
+    toc.innerHTML = `<div class="guide-toc-hdr">章节目录 (${matched.length})</div>`;
+
+    const articles = document.createElement("div");
+    articles.className = "guide-articles";
+
+    matched.forEach((g, idx) => {
+      const tocBtn = document.createElement("button");
+      tocBtn.className = `guide-toc-item ${idx === 0 ? "active" : ""}`;
+      tocBtn.textContent = g.title;
+      tocBtn.onclick = () => {
+        toc.querySelectorAll(".guide-toc-item").forEach((x) => x.classList.remove("active"));
+        tocBtn.classList.add("active");
+        const target = articles.querySelector(`[data-guide-id="${g.id}"]`);
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      };
+      toc.appendChild(tocBtn);
+
       const card = document.createElement("div");
       card.className = "guide-card";
+      card.dataset.guideId = g.id;
       const secsHtml = (g.sections || []).map((s) => `
         <div class="guide-sec">
           <h4>${esc(s.heading)}</h4>
-          <ul>${(s.bullets || []).map((b) => `<li>${esc(b)}</li>`).join("")}</ul>
+          <ul>${(s.bullets || []).map((b) => `<li>${fmtBold(b)}</li>`).join("")}</ul>
         </div>
       `).join("");
+      const tipHtml = g.tip ? `<div class="guide-tip"><strong>提示：</strong>${fmtBold(g.tip)}</div>` : "";
       card.innerHTML = `
         <h3><span>${esc(g.title)}</span><span class="cmd-cat-badge">${esc(g.tag || "")}</span></h3>
-        <div class="cmd-summary">${esc(g.summary)}</div>
+        <div class="cmd-summary">${fmtBold(g.summary)}</div>
         ${secsHtml}
+        ${tipHtml}
       `;
-      body.appendChild(card);
-    }
+      articles.appendChild(card);
+    });
+
+    layout.appendChild(toc);
+    layout.appendChild(articles);
+    body.appendChild(layout);
     return;
   }
 

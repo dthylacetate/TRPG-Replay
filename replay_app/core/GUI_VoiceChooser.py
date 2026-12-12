@@ -384,7 +384,7 @@ class VoiceChooser(ttk.Frame):
             self.argument_notebook.add(self.args_frame[keyword], text=self.service_name[keyword])
         self.argument_notebook.select(self.args_frame[service])
 
-        self.preview_frame = ttk.LabelFrame(master=self, text=tr('测试文本'), padding=(SZ_10, SZ_5, SZ_10, SZ_10))
+        self.preview_frame = ttk.Labelframe(master=self, text=tr('测试文本'), padding=(SZ_10, SZ_5, SZ_10, SZ_10))
         self.preview_text = ttk.Text(master=self.preview_frame, font=(Link['system_font_family'], 12), height=5, width=20)
         self.preview_text.insert('end', tr('在这里输入你想要合成的文本！'))
         self.preview_text.pack(fill='both', expand=True)

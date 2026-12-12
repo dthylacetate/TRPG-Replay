@@ -23,6 +23,10 @@ description: 将原始跑团记录（CoC/DND/QQ群/骰娘 Log）改编为回声�
    - 先调用 `tts_server_status()` 检查本地 TTS 服务是否在线；若离线，提醒用户双击 `1_启动本地TTS服务.bat`。
    - 在线后调用 `synthesize_script(project_path, script_name, output_script_name)` 批量合成（服务端自动按引擎分组并命中缓存）。
    - 如果用户反馈某一句「语气不对 / 读错了 / 情绪不够」，只调用 `resynthesize_line(project_path, script_name, line_index, emotion=..., seed=..., text=...)` 单句抽卡重生，不要重跑整集。
+5. **视觉抽帧质检（可选，推荐在导出前抽查关键台词）**：
+   - 调用 `render_preview_frame(project_path, script_name, line_index=...)` 渲染指定小节的 1080p PNG 截图，检查字幕是否溢出、立绘/背景位置是否遮挡。
+6. **无头导出成片 MP4**：
+   - 调用 `export_video(project_path, script_name, output_dir=..., output_name=...)` 自动混音（SE + Voice + BGM）并编码导出完整 MP4 视频。
 
 ---
 

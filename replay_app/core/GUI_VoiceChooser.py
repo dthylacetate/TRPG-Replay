@@ -3,6 +3,8 @@
 # 本地离线语音音源选择框体（仅保留 LocalTTS 与 Beats 节奏音）
 
 import pandas as pd
+import re
+import requests
 from shutil import copy
 import tkinter as tk
 import threading
@@ -144,14 +146,24 @@ class LocalVoiceArgs(VoiceArgs):
             width=5,
         ).pack(side='left', padx=2)
 
+        voice_right = ttk.Frame(master=self.frames['voice'])
+        ttk.Button(
+            master=voice_right,
+            text=tr('▶ 听原声'),
+            bootstyle='info-outline',
+            command=self.play_ref_sample,
+            width=9,
+        ).pack(side='left', padx=2)
+        ttk.Button(
+            master=voice_right,
+            text=tr('+ 捏新音色'),
+            bootstyle='success-outline',
+            command=self.open_voice_design_dialog,
+            width=10,
+        ).pack(side='left', padx=2)
+
         self.addition = {
-            'voice': ttk.Button(
-                master=self.frames['voice'],
-                text=tr('▶ 听原声'),
-                bootstyle='info-outline',
-                command=self.play_ref_sample,
-                width=10,
-            ),
+            'voice': voice_right,
             'desc': None,
             'emotion': ttk.Label(master=self.frames['emotion'], text=tr('剧本可用 #情绪 覆盖'), width=18),
             'engine': ttk.Button(
@@ -201,6 +213,25 @@ class LocalVoiceArgs(VoiceArgs):
             Audio(filepath=ref_path.replace('\\', '/')).preview(None)
         except Exception as E:
             Messagebox().show_error(message=f"{tr('播放参考音频失败：')}\n{E}", title=tr('播放失败'), parent=self)
+
+    def open_voice_design_dialog(self):
+        """打开内嵌『捏新音色』弹窗，调用本地 Qwen3-TTS VoiceDesign 并自动刷新选中。"""
+        health = Local_TTS_engine.check_health()
+        if health is None:
+            Messagebox().show_warning(
+                message=tr('本地 TTS 服务未启动，请先双击根目录的「1_启动本地TTS服务.bat」后再捏新音色。'),
+                title=tr('TTS 服务未连接'),
+                parent=self,
+            )
+            return
+        dlg = VoiceDesignDialog(parent=self.winfo_toplevel(), screenzoom=self.sz)
+        dlg.show()
+        new_voice_id = dlg.result
+        if new_voice_id:
+            self.variables['voice'].set(new_voice_id)
+            self.refresh_from_server()
+            self.variables['voice'].set(new_voice_id)
+            self.on_voice_selected(None)
 
     def refresh_from_server(self):
         voices = Local_TTS_engine.fetch_voices()
@@ -521,3 +552,175 @@ class VoiceChooserDialog(Dialog):
 
     def create_buttonbox(self, master):
         pass
+
+
+class VoiceDesignDialog(Dialog):
+    """内嵌『捏新音色』弹窗：调用本地 TTS 服务的 /voice_design (Qwen3-TTS VoiceDesign)。"""
+
+    DEFAULT_SAMPLE = '雨声敲打着旧书店的玻璃窗，柜台上的油灯微微摇曳，仿佛在等待某位迟到的访客。'
+
+    def __init__(self, parent=None, screenzoom: float = 1.0, title: str = '捏新音色（Qwen3-TTS VoiceDesign）'):
+        super().__init__(parent, title, alert=False)
+        self.sz = screenzoom
+        self._busy = False
+
+    def create_body(self, master):
+        SZ_8 = int(8 * self.sz)
+        SZ_4 = int(4 * self.sz)
+
+        box = ttk.Frame(master, padding=SZ_8)
+        box.pack(fill='both', expand=True)
+
+        self.var_id = tk.StringVar(master=box, value='custom_voice_01')
+        self.var_name = tk.StringVar(master=box, value='自定义角色')
+        self.var_gender = tk.StringVar(master=box, value='neutral')
+        self.var_engine = tk.StringVar(master=box, value='qwen3')
+        self.var_seed = tk.StringVar(master=box, value='42')
+        self.var_tags = tk.StringVar(master=box, value='自定义, 跑团')
+        self.var_status = tk.StringVar(master=box, value='')
+
+        def add_row(label_text, widget_fn):
+            row = ttk.Frame(box)
+            row.pack(fill='x', pady=SZ_4)
+            ttk.Label(row, text=label_text, width=14, anchor='w').pack(side='left', padx=(0, SZ_4))
+            w = widget_fn(row)
+            w.pack(side='left', fill='x', expand=True)
+            return w
+
+        add_row(tr('音色 ID（英文）：'), lambda r: ttk.Entry(r, textvariable=self.var_id, width=28))
+        add_row(tr('中文显示名：'), lambda r: ttk.Entry(r, textvariable=self.var_name, width=28))
+
+        row_meta = ttk.Frame(box)
+        row_meta.pack(fill='x', pady=SZ_4)
+        ttk.Label(row_meta, text=tr('性别 / 引擎：'), width=14, anchor='w').pack(side='left', padx=(0, SZ_4))
+        cb_gender = DictCombobox(row_meta, textvariable=self.var_gender, width=10)
+        cb_gender.update_dict({'中性': 'neutral', '男': 'male', '女': 'female'})
+        cb_gender.pack(side='left', padx=(0, SZ_8))
+        cb_eng = DictCombobox(row_meta, textvariable=self.var_engine, width=18)
+        cb_eng.update_dict({'Qwen3-TTS（自然）': 'qwen3', 'IndexTTS2（强演技）': 'indextts2'})
+        cb_eng.pack(side='left', fill='x', expand=True)
+
+        row_seed = ttk.Frame(box)
+        row_seed.pack(fill='x', pady=SZ_4)
+        ttk.Label(row_seed, text=tr('随机种子 / 标签：'), width=14, anchor='w').pack(side='left', padx=(0, SZ_4))
+        ttk.Entry(row_seed, textvariable=self.var_seed, width=8).pack(side='left', padx=(0, SZ_8))
+        ttk.Entry(row_seed, textvariable=self.var_tags, width=22).pack(side='left', fill='x', expand=True)
+
+        ttk.Label(box, text=tr('音色风格描述（越具体效果越好）：'), anchor='w').pack(fill='x', pady=(SZ_8, SZ_4))
+        self.txt_desc = ttk.Text(box, height=3, width=46, font=(Link['system_font_family'], 10))
+        self.txt_desc.insert('end', '沉稳温柔的青年女性声音，语速适中，略带悬疑故事讲述者的神秘感，吐字清晰自然。')
+        self.txt_desc.pack(fill='x', pady=(0, SZ_4))
+
+        ttk.Label(box, text=tr('参考样本台词（用于生成 ref.wav）：'), anchor='w').pack(fill='x', pady=(SZ_4, SZ_4))
+        self.txt_sample = ttk.Text(box, height=2, width=46, font=(Link['system_font_family'], 10))
+        self.txt_sample.insert('end', self.DEFAULT_SAMPLE)
+        self.txt_sample.pack(fill='x', pady=(0, SZ_4))
+
+        self.lbl_status = ttk.Label(box, textvariable=self.var_status, bootstyle='info', anchor='w')
+        self.lbl_status.pack(fill='x', pady=(SZ_4, SZ_4))
+
+        btn_row = ttk.Frame(box)
+        btn_row.pack(fill='x', pady=(SZ_4, 0))
+        self.btn_submit = ttk.Button(
+            btn_row,
+            text=tr('生成并保存到音色库'),
+            bootstyle='success',
+            command=self._on_submit,
+        )
+        self.btn_submit.pack(side='left', fill='x', expand=True, padx=(0, SZ_4))
+        self.btn_cancel = ttk.Button(
+            btn_row,
+            text=tr('取消'),
+            bootstyle='secondary',
+            command=self._on_cancel,
+        )
+        self.btn_cancel.pack(side='left', padx=(SZ_4, 0))
+
+    def create_buttonbox(self, master):
+        pass
+
+    def _on_cancel(self):
+        if self._busy:
+            return
+        self._result = None
+        self._toplevel.destroy()
+
+    def _on_submit(self):
+        if self._busy:
+            return
+        vid = self.var_id.get().strip()
+        if not re.match(r'^[A-Za-z0-9_-]{2,48}$', vid):
+            Messagebox().show_warning(
+                message=tr('音色 ID 只能包含英文字母、数字、下划线或连字符（2~48位），例如 npc_butler。'),
+                title=tr('格式错误'),
+                parent=self._toplevel,
+            )
+            return
+        desc = self.txt_desc.get('0.0', 'end').strip()
+        sample = self.txt_sample.get('0.0', 'end').strip()
+        if not desc or not sample:
+            Messagebox().show_warning(
+                message=tr('音色描述和参考样本台词不能为空。'),
+                title=tr('缺少内容'),
+                parent=self._toplevel,
+            )
+            return
+        try:
+            seed = int(self.var_seed.get().strip() or '42')
+        except ValueError:
+            seed = 42
+
+        tags = [t.strip() for t in re.split(r'[,，、\s]+', self.var_tags.get().strip()) if t.strip()]
+        payload = {
+            'voice_id': vid,
+            'name': self.var_name.get().strip() or vid,
+            'description': desc,
+            'sample_text': sample,
+            'default_engine': self.var_engine.get().strip() or 'qwen3',
+            'gender': self.var_gender.get().strip() or 'neutral',
+            'tags': tags,
+            'seed': seed,
+            'save_to_library': True,
+        }
+
+        self._busy = True
+        self.btn_submit.configure(state='disabled')
+        self.btn_cancel.configure(state='disabled')
+        self.var_status.set(tr('正在调用 Qwen3-TTS VoiceDesign 生成音色，首次加载约需 10~20 秒...'))
+
+        def worker():
+            try:
+                url = f"{Local_TTS_engine.SERVER_URL.rstrip('/')}/voice_design"
+                resp = requests.post(url, json=payload, timeout=240)
+                if resp.status_code != 200:
+                    raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:300]}")
+                data = resp.json()
+                self._toplevel.after(0, lambda: self._on_done(True, vid, data))
+            except Exception as exc:
+                err_msg = str(exc)
+                self._toplevel.after(0, lambda: self._on_done(False, vid, err_msg))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_done(self, ok: bool, vid: str, payload):
+        self._busy = False
+        if ok:
+            self.var_status.set(tr('生成成功！已保存到音色库。'))
+            # 自动试听刚生成的 ref.wav
+            try:
+                ref_audio = (payload.get('voice') or {}).get('ref_audio')
+                if ref_audio:
+                    Audio(filepath=str(ref_audio).replace('\\', '/')).preview(None)
+            except Exception:
+                pass
+            self._result = vid
+            self._toplevel.destroy()
+        else:
+            self.btn_submit.configure(state='normal')
+            self.btn_cancel.configure(state='normal')
+            self.var_status.set(tr('生成失败，请检查 TTS 服务日志。'))
+            Messagebox().show_error(
+                message=f"{tr('捏音色失败：')}\n{payload}",
+                title=tr('生成失败'),
+                parent=self._toplevel,
+            )

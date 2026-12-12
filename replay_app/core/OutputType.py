@@ -1106,6 +1106,7 @@ class ExportVideo(OutputMediaType):
         print(VideoPrint('Progress', '\x1B[32m' + 50*'━' + '\x1B[0m', '%.1f'%100+'%', n, n ,' '*15))
         for key in self.output_engine:
             self.output_engine[key].stdin.close()
+            self.output_engine[key].wait()
         pygame.quit()
         # 消耗的时间
         used_time = time.time()-begin_time
@@ -1115,6 +1116,51 @@ class ExportVideo(OutputMediaType):
         print(VideoPrint('Done',f'{self.output_path}{self.stdout_name}.video.mp4'))
         # 正常退出
         return 0
+
+    _cached_encoder_choice = {}
+
+    @classmethod
+    def _detect_video_encoder(cls, want_hwaccel: bool, crf: int) -> dict:
+        """Probe available H.264 encoders in the bundled/system ffmpeg and pick the best working one."""
+        cache_key = (bool(want_hwaccel), int(crf))
+        if cache_key in cls._cached_encoder_choice:
+            return dict(cls._cached_encoder_choice[cache_key])
+
+        import subprocess
+
+        candidates = []
+        if want_hwaccel:
+            candidates.append(('h264_nvenc', {'c:v': 'h264_nvenc', 'cq': int(crf)}))
+        candidates.append(('libx264', {'c:v': 'libx264', 'crf': int(crf)}))
+        # MediaFoundation H.264 (available on Windows even in LGPL ffmpeg builds without libx264)
+        # Map CRF (18..30) to reasonable bitrate (8M..3M)
+        mf_bitrate_mb = max(3, min(10, round(12 - int(crf) * 0.25)))
+        candidates.append(('h264_mf', {'c:v': 'h264_mf', 'b:v': f'{mf_bitrate_mb}M'}))
+
+        chosen = {'c:v': 'mpeg4', 'q:v': 4}
+        for codec, opts in candidates:
+            cmd = [
+                'ffmpeg', '-hide_banner', '-loglevel', 'error',
+                '-f', 'lavfi', '-i', 'color=c=black:s=64x64:d=0.04:r=25',
+                '-frames:v', '1', '-pix_fmt', 'yuv420p', '-c:v', codec,
+                '-f', 'null', '-',
+            ]
+            try:
+                res = subprocess.run(
+                    cmd,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=8,
+                )
+                if res.returncode == 0:
+                    chosen = opts
+                    break
+            except Exception:
+                continue
+
+        cls._cached_encoder_choice[cache_key] = chosen
+        return dict(chosen)
+
     # ffmepg 导出视频的接口
     def ffmpeg_output(self,video_path,audio_path,mode='RGB'):
         o_format = 'yuv420p'
@@ -1123,11 +1169,8 @@ class ExportVideo(OutputMediaType):
             i_format = 'rgb24'
         elif mode=='A':
             i_format = 'gray'
-        # 硬件加速
-        if preference.hwaccels:
-            options = {'c:v':'h264_nvenc'}
-        else:
-            options = {}
+        # 自动探测可用 H.264 编码器（优先 h264_nvenc -> libx264 -> h264_mf -> mpeg4）
+        options = self._detect_video_encoder(preference.hwaccels, preference.crf)
         # 音频轨道
         if audio_path:
             output_engine = (
@@ -1144,7 +1187,6 @@ class ExportVideo(OutputMediaType):
                     video_path,
                     pix_fmt = o_format,
                     r       = self.config.frame_rate,
-                    crf     = preference.crf,
                     loglevel= 'quiet',
                     **options
                     ) # 输出
@@ -1165,7 +1207,6 @@ class ExportVideo(OutputMediaType):
                     video_path,
                     pix_fmt = o_format,
                     r       = self.config.frame_rate,
-                    crf     = preference.crf,
                     loglevel= 'quiet',
                     **options
                     ) # 输出

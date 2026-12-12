@@ -38,6 +38,7 @@ _ORIG_CWD = os.getcwd()
 os.chdir(str(REPLAY_APP_DIR))
 with redirect_stdout(sys.stderr):
     from core.FilePaths import Filepath  # noqa: E402
+    from core.OutputType import ExportVideo, OutputMediaType  # noqa: E402
     from core.ProjConfig import Config  # noqa: E402
     from core.ScriptParser import CharTable, MediaDef, RplGenLog  # noqa: E402
     from core.SpeechSynth import SpeechSynthesizer  # noqa: E402
@@ -94,6 +95,20 @@ def _save_rgpj(proj_file: Path, data: Dict[str, Any]) -> None:
 
 
 def _build_runtime_objects(data: Dict[str, Any]):
+    import pygame
+    import pygame.freetype
+
+    if not pygame.get_init():
+        pygame.init()
+    if not pygame.font.get_init():
+        pygame.font.init()
+    if not pygame.freetype.get_init():
+        pygame.freetype.init()
+    if not pygame.mixer.get_init():
+        try:
+            pygame.mixer.init()
+        except Exception:
+            pass
     mediadef = MediaDef(dict_input=data.get("mediadef", {}))
     chartab = CharTable(dict_input=data.get("chartab", {}))
     return mediadef, chartab
@@ -632,6 +647,203 @@ def resynthesize_line(
             "text": sec.get("content"),
             "audio_path": str(out_wav),
             "duration_sec": dur_sec,
+        }
+
+
+# ---------------------------------------------------------------------------
+# Headless Visual Preview & MP4 Export Tools
+# ---------------------------------------------------------------------------
+
+
+def _find_pending_tts_lines(script_struct: Dict[str, Any]) -> List[int]:
+    pending = []
+    for k, sec in script_struct.items():
+        if sec.get("type") == "dialog":
+            sset = sec.get("sound_set") or {}
+            if "{*}" in sset:
+                try:
+                    pending.append(int(k))
+                except ValueError:
+                    pass
+    return pending
+
+
+@mcp.tool()
+def render_preview_frame(
+    project_path: str,
+    script_name: str,
+    line_index: Optional[int] = None,
+    frame_index: Optional[int] = None,
+    output_png: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Render a single frame from a project script to a PNG file for visual layout/subtitle/sprite inspection.
+
+    Specify either `line_index` (RGL section index; renders the final frame of that section so full text is visible)
+    or `frame_index` (absolute timeline frame). If neither is given, renders the first dialogue frame.
+    """
+    import pygame
+
+    with _project_context(project_path) as proj_file:
+        data = _load_rgpj(proj_file)
+        logfile = data.get("logfile", {})
+        if script_name not in logfile:
+            return {
+                "ok": False,
+                "error": f"Script '{script_name}' not found. Available: {list(logfile.keys())}",
+            }
+
+        pending = _find_pending_tts_lines(logfile[script_name])
+        if pending:
+            return {
+                "ok": False,
+                "error": (
+                    f"Script has {len(pending)} unsynthesized '{{*}}' dialogue lines (e.g. {pending[:5]}). "
+                    "Run synthesize_script first before rendering preview frames."
+                ),
+            }
+
+        cfg = Config(dict_input=data.get("config", {}))
+        mediadef, chartab = _build_runtime_objects(data)
+        mediadef.execute()
+        rgl = RplGenLog(dict_input=logfile[script_name])
+        rgl.execute(media_define=mediadef, char_table=chartab, config=cfg)
+
+        tl = rgl.main_timeline
+        if tl is None or len(tl) == 0:
+            return {"ok": False, "error": "Compiled timeline is empty."}
+
+        total_frames = int(rgl.break_point.max())
+        target_idx = None
+
+        if frame_index is not None:
+            valid = tl.index[tl.index <= int(frame_index)]
+            target_idx = int(valid[-1]) if len(valid) > 0 else int(tl.index[0])
+        elif line_index is not None:
+            matches = tl[tl["section"] == int(line_index)]
+            if len(matches) > 0:
+                target_idx = int(matches.index[-1])
+            else:
+                # Fallback to nearest frame via break_point
+                bp_key = int(line_index)
+                if bp_key in rgl.break_point.index:
+                    bp_frame = int(rgl.break_point.loc[bp_key])
+                    valid = tl.index[tl.index <= bp_frame]
+                    target_idx = int(valid[-1]) if len(valid) > 0 else int(tl.index[0])
+                else:
+                    return {
+                        "ok": False,
+                        "error": f"line_index {line_index} not found in timeline.",
+                    }
+        else:
+            # Default to the first frame that has a visible bubble, else first frame
+            if "Bb" in tl.columns:
+                vis = tl[tl["Bb"] != "NA"]
+                target_idx = int(vis.index[0]) if len(vis) > 0 else int(tl.index[0])
+            else:
+                target_idx = int(tl.index[0])
+
+        this_frame = tl.loc[target_idx]
+        if output_png:
+            out_path = Path(output_png).expanduser().resolve()
+        else:
+            preview_dir = proj_file.parent / "previews"
+            tag = f"line{line_index}" if line_index is not None else f"frame{target_idx}"
+            out_path = preview_dir / f"{proj_file.stem}_{tag}.png"
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+
+        renderer = OutputMediaType(rplgenlog=rgl, config=cfg)
+        pygame.init()
+        try:
+            screen = pygame.display.set_mode((cfg.Width, cfg.Height), pygame.HIDDEN)
+            renderer.convert_media_init()
+            renderer.render(screen, this_frame)
+            pygame.image.save(screen, str(out_path))
+        finally:
+            pygame.quit()
+
+        return {
+            "ok": True,
+            "output_png": str(out_path),
+            "width": int(cfg.Width),
+            "height": int(cfg.Height),
+            "frame_index": int(target_idx),
+            "section": int(this_frame["section"]) if str(this_frame.get("section", "")).isdigit() else str(this_frame.get("section")),
+            "total_frames": total_frames,
+            "fps": int(cfg.frame_rate),
+        }
+
+
+@mcp.tool()
+def export_video(
+    project_path: str,
+    script_name: str,
+    output_dir: Optional[str] = None,
+    output_name: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Export a project script headlessly to an MP4 video with mixed SE, Voice, and BGM audio tracks."""
+    with _project_context(project_path) as proj_file:
+        data = _load_rgpj(proj_file)
+        logfile = data.get("logfile", {})
+        if script_name not in logfile:
+            return {
+                "ok": False,
+                "error": f"Script '{script_name}' not found. Available: {list(logfile.keys())}",
+            }
+
+        pending = _find_pending_tts_lines(logfile[script_name])
+        if pending:
+            return {
+                "ok": False,
+                "error": (
+                    f"Script has {len(pending)} unsynthesized '{{*}}' dialogue lines (e.g. {pending[:5]}). "
+                    "Run synthesize_script first before exporting video."
+                ),
+            }
+
+        out_folder = Path(output_dir).expanduser().resolve() if output_dir else (proj_file.parent / "export")
+        out_folder.mkdir(parents=True, exist_ok=True)
+        out_folder_str = str(out_folder).replace("\\", "/").rstrip("/") + "/"
+        key = (output_name or f"{proj_file.stem}_{script_name}").strip()
+        # Sanitize filename characters
+        for bad in ('/', '\\', ':', '*', '?', '"', '<', '>', '|'):
+            key = key.replace(bad, '_')
+
+        try:
+            cfg = Config(dict_input=data.get("config", {}))
+            mediadef, chartab = _build_runtime_objects(data)
+            mediadef.execute()
+            rgl = RplGenLog(dict_input=logfile[script_name])
+            rgl.execute(media_define=mediadef, char_table=chartab, config=cfg)
+
+            exporter = ExportVideo(
+                rplgenlog=rgl,
+                config=cfg,
+                output_path=out_folder_str,
+                key=key,
+            )
+            flag = exporter.main()
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"Export failed: {exc}",
+                "traceback": traceback.format_exc(),
+            }
+
+        mp4_path = Path(f"{out_folder_str}{key}.video.mp4")
+        audio_path = Path(f"{out_folder_str}{key}.audio.mp3")
+        total_frames = int(rgl.break_point.max())
+        duration_sec = round(total_frames / float(cfg.frame_rate), 2) if cfg.frame_rate else 0.0
+
+        return {
+            "ok": flag == 0 and mp4_path.is_file() and mp4_path.stat().st_size > 0,
+            "export_flag": flag,
+            "mp4_path": str(mp4_path),
+            "audio_path": str(audio_path) if audio_path.is_file() else None,
+            "size_bytes": mp4_path.stat().st_size if mp4_path.is_file() else 0,
+            "total_frames": total_frames,
+            "fps": int(cfg.frame_rate),
+            "duration_sec": duration_sec,
+            "resolution": f"{cfg.Width}x{cfg.Height}",
         }
 
 

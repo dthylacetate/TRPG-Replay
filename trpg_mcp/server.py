@@ -17,6 +17,11 @@ from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+try:
+    from .log_parser import parse_trpg_log  # noqa: E402
+except ImportError:
+    from log_parser import parse_trpg_log  # noqa: E402
+
 # Prevent pygame and replay_app prints from polluting MCP stdio JSON-RPC stdout
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
@@ -845,6 +850,233 @@ def export_video(
             "duration_sec": duration_sec,
             "resolution": f"{cfg.Width}x{cfg.Height}",
         }
+
+
+# ---------------------------------------------------------------------------
+# SealDice / QQ Raw Log Parser & Post-Synthesis Audio QA Tools
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+def parse_raw_log(
+    raw_text: str,
+    add_tts_marker: bool = True,
+    split_long_lines: bool = True,
+    max_line_chars: int = 65,
+    speaker_overrides: Optional[Dict[str, str]] = None,
+) -> Dict[str, Any]:
+    """Parse raw QQ chat export or SealDice (海豹骰) TRPG logs into clean RGL script text.
+
+    Rules applied automatically:
+    - OOC lines wrapped in brackets (), （）, 【】, [] are commented out (`# [OOC] ...`), never deleted.
+    - Dice commands (`.ra`, `.rc`, `.sc`, etc.) are commented out (`# [CMD] ...`), never deleted.
+    - SealDice bot replies become native `<dice>:(label,max,check,face)` animation lines, while the original
+      bot speech is commented out (`# [DICE] ...`) instead of being spoken by TTS.
+    - Speaker nicknames are normalized and merged by user ID.
+    """
+    return parse_trpg_log(
+        raw_text=raw_text,
+        add_tts_marker=add_tts_marker,
+        split_long_lines=split_long_lines,
+        max_line_chars=max_line_chars,
+        speaker_overrides=speaker_overrides,
+    )
+
+
+def _analyze_wav_file(wav_path: Path, text: str) -> Dict[str, Any]:
+    import re
+    import wave
+    import numpy as np
+
+    clean_chars = re.sub(r"[\s，。！？、；：“”‘’（）()\[\]【】…—,.!?;:\"'`~]+", "", text or "")
+    char_count = len(clean_chars)
+
+    if not wav_path.is_file() or wav_path.stat().st_size < 128:
+        return {
+            "exists": False,
+            "duration_sec": 0.0,
+            "char_count": char_count,
+            "chars_per_sec": 0.0,
+            "peak_amp": 0.0,
+            "trailing_silence_sec": 0.0,
+            "clip_ratio": 0.0,
+            "issues": ["missing_or_empty"],
+        }
+
+    with wave.open(str(wav_path), "rb") as wf:
+        nframes = wf.getnframes()
+        sr = wf.getframerate()
+        nch = wf.getnchannels()
+        sampwidth = wf.getsampwidth()
+        raw = wf.readframes(nframes)
+
+    duration = round(nframes / float(sr), 3) if sr > 0 else 0.0
+    if sampwidth == 2:
+        samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    elif sampwidth == 4:
+        samples = np.frombuffer(raw, dtype=np.int32).astype(np.float32) / 2147483648.0
+    else:
+        samples = np.frombuffer(raw, dtype=np.uint8).astype(np.float32) / 128.0 - 1.0
+
+    if nch > 1 and len(samples) >= nch:
+        samples = samples.reshape(-1, nch).mean(axis=1)
+
+    abs_s = np.abs(samples) if len(samples) > 0 else np.zeros(1, dtype=np.float32)
+    peak_amp = round(float(abs_s.max()), 4)
+    clip_ratio = round(float((abs_s >= 0.995).mean()), 5)
+
+    # Trailing silence (amplitude < 0.015)
+    nz = np.where(abs_s >= 0.015)[0]
+    if len(nz) == 0:
+        trailing_silence = duration
+    else:
+        trailing_silence = round((len(abs_s) - 1 - int(nz[-1])) / float(sr), 3) if sr > 0 else 0.0
+
+    cps = round(char_count / duration, 2) if duration > 0 else 0.0
+
+    issues: List[str] = []
+    if duration < 0.15:
+        issues.append("missing_or_empty")
+    if peak_amp < 0.03:
+        issues.append("near_silent")
+    if char_count >= 6 and cps > 9.5:
+        issues.append("too_fast_or_truncated")
+    if char_count >= 2 and duration > 4.0 and cps < 1.2:
+        issues.append("too_slow_or_hallucination")
+    if trailing_silence > 2.0:
+        issues.append("long_trailing_silence")
+    if clip_ratio > 0.015:
+        issues.append("clipping")
+
+    return {
+        "exists": True,
+        "duration_sec": duration,
+        "char_count": char_count,
+        "chars_per_sec": cps,
+        "peak_amp": peak_amp,
+        "trailing_silence_sec": trailing_silence,
+        "clip_ratio": clip_ratio,
+        "issues": issues,
+    }
+
+
+@mcp.tool()
+def audit_script_audio(
+    project_path: str,
+    script_name: str,
+    auto_reroll: bool = False,
+    max_retries: int = 2,
+    audio_dir: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Audit all synthesized dialogue audio files in a script for defects (truncation, hallucination,
+    long trailing silence, near-silence, clipping), and optionally auto-reroll defective lines with new seeds.
+    """
+    with _project_context(project_path) as proj_file:
+        data = _load_rgpj(proj_file)
+        logfile = data.get("logfile", {})
+        if script_name not in logfile:
+            return {
+                "ok": False,
+                "error": f"Script '{script_name}' not found. Available: {list(logfile.keys())}",
+            }
+
+        script_struct = logfile[script_name]
+        checked = 0
+        flagged: List[Dict[str, Any]] = []
+
+        for k, sec in script_struct.items():
+            if sec.get("type") != "dialog":
+                continue
+            sset = sec.get("sound_set") or {}
+            star = sset.get("*")
+            if not star or not isinstance(star, dict):
+                continue
+            sound_ref = str(star.get("sound", "")).strip().strip("'\"")
+            if not sound_ref:
+                continue
+
+            if sound_ref.startswith("@/"):
+                wav_path = proj_file.parent / sound_ref[2:].lstrip("/\\")
+            elif sound_ref.startswith("/") and not Path(sound_ref).is_file():
+                wav_path = proj_file.parent / sound_ref.lstrip("/\\")
+            else:
+                try:
+                    wav_path = Path(Filepath(sound_ref).exact())
+                except Exception:
+                    wav_path = Path(sound_ref)
+
+            metrics = _analyze_wav_file(wav_path, sec.get("content", ""))
+            checked += 1
+            if metrics["issues"]:
+                flagged.append(
+                    {
+                        "line_index": int(k) if str(k).isdigit() else k,
+                        "text": sec.get("content", ""),
+                        "audio_path": str(wav_path),
+                        **metrics,
+                    }
+                )
+
+    rerolled: List[Dict[str, Any]] = []
+    if auto_reroll and flagged:
+        health = Local_TTS_engine.check_health()
+        if health is None:
+            return {
+                "ok": False,
+                "error": f"Detected {len(flagged)} defective lines, but TTS server at {TTS_SERVER_URL} is offline.",
+                "checked": checked,
+                "flagged": flagged,
+            }
+        import random
+
+        for item in flagged:
+            lidx = item["line_index"]
+            if not isinstance(lidx, int):
+                continue
+            fixed = False
+            last_res = None
+            for attempt in range(max(1, int(max_retries))):
+                new_seed = random.randint(100, 99999)
+                res = resynthesize_line(
+                    project_path=project_path,
+                    script_name=script_name,
+                    line_index=lidx,
+                    seed=new_seed,
+                    audio_dir=audio_dir,
+                )
+                last_res = res
+                if res.get("ok"):
+                    recheck = _analyze_wav_file(Path(res["audio_path"]), item["text"])
+                    if not recheck["issues"]:
+                        fixed = True
+                        rerolled.append(
+                            {
+                                "line_index": lidx,
+                                "fixed": True,
+                                "attempt": attempt + 1,
+                                "new_seed": new_seed,
+                                "new_duration_sec": res.get("duration_sec"),
+                            }
+                        )
+                        break
+            if not fixed:
+                rerolled.append(
+                    {
+                        "line_index": lidx,
+                        "fixed": False,
+                        "attempts": max(1, int(max_retries)),
+                        "last_result": last_res,
+                    }
+                )
+
+    return {
+        "ok": True,
+        "checked_lines": checked,
+        "flagged_count": len(flagged),
+        "flagged": flagged,
+        "auto_reroll": auto_reroll,
+        "rerolled": rerolled,
+    }
 
 
 def main() -> None:

@@ -1694,6 +1694,16 @@ class RplGenLog(Script):
                     bb_method_obj = MotionMethod(bb_method['method'],bb_method['method_dur'],self.dynamic['formula'],i)
                     this_dialog_method['Am'] = am_method_obj
                     this_dialog_method['Bb'] = bb_method_obj
+                    # 情绪 ↔ 立绘差分自动联动映射表
+                    _EMOTION_SUBTYPE_GROUPS = [
+                        ('happy', '开心', '高兴', '愉快', '笑'),
+                        ('angry', '愤怒', '生气', '怒', '质问'),
+                        ('sad', '悲伤', '难过', '低落', '沮丧'),
+                        ('panic', '惊恐', '害怕', '慌张', '恐惧', '大失败'),
+                        ('whisper', '低语', '悄悄话', '轻声', '耳语'),
+                        ('sarcastic', '吐槽', '调侃', '嘲讽', '无语'),
+                        ('serious', '严肃', '正经', '沉重', '悬疑'),
+                    ]
                     # 遍历角色
                     for chara_key in this_section['charactor_set'].keys():
                         this_charactor:dict = this_section['charactor_set'][chara_key]
@@ -1701,6 +1711,19 @@ class RplGenLog(Script):
                         name:str = this_charactor['name']
                         subtype:str = this_charactor['subtype']
                         alpha:int = this_charactor['alpha']
+                        # 若未显式指定差分但标注了 #情绪，且角色表存在同名情绪差分，则自动切换立绘差分
+                        emo_tag = (this_charactor.get('emotion') or '').strip()
+                        if subtype == 'default' and emo_tag:
+                            candidates = [emo_tag]
+                            emo_low = emo_tag.lower()
+                            for grp in _EMOTION_SUBTYPE_GROUPS:
+                                if emo_low in grp or emo_tag in grp:
+                                    candidates.extend(grp)
+                                    break
+                            for cand in candidates:
+                                if (name + '.' + cand) in self.charactors.index:
+                                    subtype = cand
+                                    break
                         try:
                             this_charactor_config = self.charactors.loc[name+'.'+subtype]
                         except KeyError as E: # 在角色表里面找不到name，raise在这里！

@@ -14,14 +14,19 @@ description: 将原始跑团记录（CoC/DND/QQ群/骰娘 Log）改编为回声�
    - 调用 `list_voices()` 和 `list_emotions()` 获取当前可用的本地音色与情绪标签。
    - 严禁在 RGL 剧本中引用工程里**不存在**的角色名、差分名或背景/BGM 媒体名；如需新角色，先用 `upsert_character` 写入角色表。
 2. **洗稿与导演编排**：
-   - 把原始跑团 Log 转为节奏紧凑、口语自然、适合语音朗读的 RGL 剧本（见第 2、3 节规范）。
+   - 若收到原始 QQ / 海豹骰（SealDice）跑团 Log，优先调用 `parse_raw_log(raw_text)` 自动完成规范化：
+     - 括号场外话自动转为 `# [OOC]` 注释保留（不删除）；
+     - `.ra`/`.rc`/`.sc` 指令自动转为 `# [CMD]` 注释保留；
+     - 骰娘检定结果自动生成原生 `<dice>:(名称,骰面,目标值,出目)` 动画行，并将骰娘原话注释为 `# [DICE]`（不走 TTS 朗读）。
+   - 在此基础上做口语润色、切分长句并标注 `#情绪`（若角色表存在同名情绪差分，如 `林晚.惊恐`，只写 `[林晚#惊恐]` 即可自动联动切换立绘差分）。
 3. **写入并强制自检**：
    - 调用 `write_script(project_path, script_name, rgl_text)` 写入剧本。
    - 该工具会自动运行 `RplGenLog` 语法解析 + 角色/媒体引用校验 + 时间轴执行测试。
    - **如果返回报错，必须根据行号自行修复并重新调用 `write_script` 直到 `ok: true`**。
-4. **本地离线配音（当用户需要合成音频时）**：
+4. **本地离线配音与音频自动质检（当用户需要合成音频时）**：
    - 先调用 `tts_server_status()` 检查本地 TTS 服务是否在线；若离线，提醒用户双击 `1_启动本地TTS服务.bat`。
    - 在线后调用 `synthesize_script(project_path, script_name, output_script_name)` 批量合成（服务端自动按引擎分组并命中缓存）。
+   - 合成完成后调用 `audit_script_audio(project_path, script_name, auto_reroll=True)` 自动排查吞字、幻觉拖尾静音、无声、爆音，并对异常句自动换 `seed` 重抽。
    - 如果用户反馈某一句「语气不对 / 读错了 / 情绪不够」，只调用 `resynthesize_line(project_path, script_name, line_index, emotion=..., seed=..., text=...)` 单句抽卡重生，不要重跑整集。
 5. **视觉抽帧质检（可选，推荐在导出前抽查关键台词）**：
    - 调用 `render_preview_frame(project_path, script_name, line_index=...)` 渲染指定小节的 1080p PNG 截图，检查字幕是否溢出、立绘/背景位置是否遮挡。

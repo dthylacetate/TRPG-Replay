@@ -3,9 +3,12 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.venv_app/
+.venv_tts/
 venv/
 tts_venv/
 app_venv/
+third_party/
 
 # Local binaries (ffmpeg etc.)
 bin/

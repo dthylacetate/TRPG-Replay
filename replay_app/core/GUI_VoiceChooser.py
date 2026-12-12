@@ -1,0 +1,463 @@
+#!/usr/bin/env python
+# coding: utf-8
+# 本地离线语音音源选择框体（仅保留 LocalTTS 与 Beats 节奏音）
+
+import pandas as pd
+from shutil import copy
+import tkinter as tk
+import threading
+import ttkbootstrap as ttk
+from ttkbootstrap.dialogs import Messagebox, Dialog
+from tkinter.filedialog import asksaveasfilename
+
+from .TTSengines import Local_TTS_engine, Beats_engine, voice_lib, parse_local_voice_spec
+from .GUI_Language import tr
+from .Exceptions import WarningPrint, SynthesisError
+from .ProjConfig import home_dir, preference
+from .Medias import Audio
+from .Utils import mod62_timestamp
+from .GUI_Util import DictCombobox
+from .GUI_Link import Link
+
+
+class VoiceArgs(ttk.Frame):
+    def __init__(self, master, screenzoom, service: str, voice: str = '', speech_rate: int = 0, pitch_rate: int = 0):
+        self.sz = screenzoom
+        SZ_5 = int(self.sz * 5)
+        super().__init__(master, borderwidth=SZ_5)
+        self.service = service
+        self.voice_description = tr('(无)')
+        self.TTS = Local_TTS_engine
+        self.variables = {}
+        self.frames = {}
+        self.labels = {}
+        self.inputs = {}
+        self.addition = {}
+        self.display_order = []
+
+    def update_elements(self):
+        SZ_5 = int(self.sz * 5)
+        for keyword in self.display_order:
+            self.labels[keyword].pack(fill='none', side='left', padx=SZ_5)
+            self.inputs[keyword].pack(fill='x', side='left', padx=SZ_5, expand=True)
+            if self.addition.get(keyword) is not None:
+                self.addition[keyword].pack(fill='none', side='left', padx=SZ_5)
+
+    def update_items(self):
+        SZ_5 = int(self.sz * 5)
+        for keyword in self.display_order:
+            if keyword in self.frames:
+                self.frames[keyword].pack(fill='x', side='top', pady=SZ_5)
+
+    def get_scale_to_intvar(self, variable):
+        variable.set(int(variable.get()))
+
+    def get_args(self) -> dict:
+        return {
+            'voice': self.variables['voice'].get(),
+            'speechrate': self.variables['speechrate'].get(),
+            'pitchrate': self.variables['pitchrate'].get(),
+        }
+
+    def exec_synthesis(self, text: str):
+        raise NotImplementedError
+
+
+class LocalVoiceArgs(VoiceArgs):
+    """本地双引擎（IndexTTS2 / Qwen3-TTS）音源与默认情绪选择面板。"""
+
+    def __init__(self, master, screenzoom, voice: str = '', speech_rate: int = 0, pitch_rate: int = 0):
+        super().__init__(master, screenzoom, service='Local', voice=voice, speech_rate=speech_rate, pitch_rate=pitch_rate)
+        self.TTS = Local_TTS_engine
+        self._voices_cache = {}
+
+        # 解析传入的 voice 字符串
+        init_engine = Local_TTS_engine.DEFAULT_ENGINE
+        init_voice = ''
+        init_emotion = 'neutral'
+        if voice:
+            try:
+                init_engine, init_voice, init_emotion = parse_local_voice_spec(
+                    voice, default_engine=Local_TTS_engine.DEFAULT_ENGINE
+                )
+            except Exception:
+                init_voice = voice
+
+        self.variables = {
+            'engine': tk.StringVar(master=self, value=init_engine),
+            'voice': tk.StringVar(master=self, value=init_voice),
+            'emotion': tk.StringVar(master=self, value=init_emotion),
+            'speechrate': tk.IntVar(master=self, value=int(speech_rate)),
+            'pitchrate': tk.IntVar(master=self, value=0),
+        }
+
+        self.frames = {
+            'engine': ttk.Frame(master=self),
+            'voice': ttk.Frame(master=self),
+            'emotion': ttk.Frame(master=self),
+            'speechrate': ttk.Frame(master=self),
+        }
+        self.labels = {
+            'engine': ttk.Label(master=self.frames['engine'], text=tr('引擎：'), width=8),
+            'voice': ttk.Label(master=self.frames['voice'], text=tr('音色库：'), width=8),
+            'emotion': ttk.Label(master=self.frames['emotion'], text=tr('默认情绪：'), width=8),
+            'speechrate': ttk.Label(master=self.frames['speechrate'], text=tr('语速：'), width=8),
+        }
+        self.inputs = {
+            'engine': DictCombobox(master=self.frames['engine'], textvariable=self.variables['engine']),
+            'voice': DictCombobox(master=self.frames['voice'], textvariable=self.variables['voice']),
+            'emotion': DictCombobox(master=self.frames['emotion'], textvariable=self.variables['emotion']),
+            'speechrate': ttk.Scale(
+                self.frames['speechrate'],
+                from_=-500,
+                to=500,
+                variable=self.variables['speechrate'],
+                command=lambda _: self.get_scale_to_intvar(self.variables['speechrate']),
+            ),
+        }
+        self.addition = {
+            'engine': ttk.Button(
+                master=self.frames['engine'],
+                text=tr('刷新服务'),
+                bootstyle='secondary-outline',
+                command=self.refresh_from_server,
+                width=10,
+            ),
+            'voice': ttk.Label(master=self.frames['voice'], text='', width=18),
+            'emotion': ttk.Label(master=self.frames['emotion'], text=tr('剧本可用 #情绪 覆盖'), width=18),
+            'speechrate': ttk.Spinbox(
+                master=self.frames['speechrate'],
+                textvariable=self.variables['speechrate'],
+                width=8,
+                from_=-500,
+                to=500,
+                increment=10,
+            ),
+        }
+
+        self.inputs['engine'].update_dict({
+            'IndexTTS2（强演技/情绪解耦）': 'indextts2',
+            'Qwen3-TTS（自然/高保真）': 'qwen3',
+        })
+        self.inputs['voice'].bind('<<ComboboxSelected>>', self.on_voice_selected, '+')
+
+        self.display_order = ['engine', 'voice', 'emotion', 'speechrate']
+        self.refresh_from_server()
+        self.update_elements()
+        self.update_items()
+
+    def refresh_from_server(self):
+        voices = Local_TTS_engine.fetch_voices()
+        self._voices_cache = {v['id']: v for v in voices}
+        voice_dict = {}
+        for v in voices:
+            tag = '' if v.get('has_ref_audio', True) else ' [缺ref.wav]'
+            label = f"{v.get('name', v['id'])} ({v['id']}){tag}"
+            voice_dict[label] = v['id']
+
+        cur_voice = self.variables['voice'].get()
+        if cur_voice and cur_voice not in self._voices_cache:
+            voice_dict[f"{cur_voice} (自定义)"] = cur_voice
+        if not voice_dict:
+            voice_dict['(未检测到本地TTS服务或音色库为空)'] = ''
+
+        self.inputs['voice'].update_dict(voice_dict)
+
+        emotions = Local_TTS_engine.fetch_emotions(cur_voice or None)
+        emo_dict = {f"{e.get('label', e['key'])} ({e['key']})": e['key'] for e in emotions}
+        self.inputs['emotion'].update_dict(emo_dict)
+        self.on_voice_selected(None)
+
+    def on_voice_selected(self, event):
+        vid = self.variables['voice'].get()
+        info = self._voices_cache.get(vid)
+        if info:
+            self.addition['voice'].configure(text=info.get('description', vid)[:16])
+            if event is not None and info.get('default_engine') in ('indextts2', 'qwen3'):
+                self.variables['engine'].set(info['default_engine'])
+        else:
+            self.addition['voice'].configure(text=vid or tr('(无)'))
+
+    def get_args(self) -> dict:
+        vid = self.variables['voice'].get().strip()
+        if not vid:
+            raise ValueError(tr('必须选择一个本地音色！'))
+        eng = self.variables['engine'].get().strip() or Local_TTS_engine.DEFAULT_ENGINE
+        emo = self.variables['emotion'].get().strip() or 'neutral'
+        voice_expr = f"Local::{eng}:{vid}:{emo}" if emo != 'neutral' else f"Local::{eng}:{vid}"
+        return {
+            'voice': voice_expr,
+            'speechrate': int(self.variables['speechrate'].get()),
+            'pitchrate': 0,
+        }
+
+    def exec_synthesis(self, text: str):
+        try:
+            args = self.get_args()
+        except ValueError as E:
+            return False, str(E)
+        try:
+            this_TTS = Local_TTS_engine(
+                name='preview',
+                voice=args['voice'],
+                speech_rate=args['speechrate'],
+                pitch_rate=0,
+                aformat='wav',
+            )
+            temp_path = str(home_dir / '.rplgen' / 'preview_tempfile.wav').replace('\\', '/')
+            this_TTS.start(text=text.strip(), ofile=temp_path)
+            return True, temp_path
+        except Exception as E:
+            print(WarningPrint('PrevFail', E))
+            return False, f"{tr('语音合成失败：')}\n{E}"
+
+
+class BeatsVoiceArgs(VoiceArgs):
+    def __init__(self, master, screenzoom, medias, voice: str = '', speech_rate: int = 0, pitch_rate: int = 0):
+        self.medias = medias
+        self.se_list = self.medias.get_type('audio')
+        super().__init__(master, screenzoom, service='Beats', voice=voice, speech_rate=0, pitch_rate=0)
+        self.TTS = Beats_engine
+        self.voice_lib = voice_lib[voice_lib.service == 'Beats'].copy() if len(voice_lib) > 0 else pd.DataFrame()
+
+        init_voice = voice if (voice in self.voice_lib.index or voice.startswith('SE-')) else ''
+        self.variables = {
+            'voice': tk.StringVar(master=self, value=init_voice),
+            'speechrate': tk.IntVar(master=self, value=0),
+            'pitchrate': tk.IntVar(master=self, value=0),
+        }
+        self.frames = {'voice': ttk.Frame(master=self)}
+        self.labels = {'voice': ttk.Label(master=self.frames['voice'], text=tr('节奏音：'), width=8)}
+        self.inputs = {'voice': DictCombobox(master=self.frames['voice'], textvariable=self.variables['voice'])}
+        self.addition = {'voice': ttk.Label(master=self.frames['voice'], text=init_voice or tr('(无)'), width=18)}
+
+        all_beats = {}
+        if len(self.voice_lib) > 0 and ('description_' + preference.lang) in self.voice_lib.columns:
+            all_beats = pd.Series(self.voice_lib.index, index=self.voice_lib['description_' + preference.lang]).to_dict()
+        else:
+            all_beats = {k: k for k in Beats_engine.voice_list.keys()}
+        for se in self.se_list:
+            all_beats['SE-' + se] = 'SE-' + se
+        self.inputs['voice'].update_dict(all_beats)
+
+        self.display_order = ['voice']
+        self.update_elements()
+        self.update_items()
+
+    def get_args(self) -> dict:
+        v = self.variables['voice'].get().strip()
+        if not v:
+            raise ValueError(tr('必须选择一个音源！'))
+        return {
+            'voice': 'Beats::' + v,
+            'speechrate': 0,
+            'pitchrate': 0,
+        }
+
+    def exec_synthesis(self, text: str):
+        try:
+            args = self.get_args()
+        except ValueError as E:
+            return False, str(E)
+        TTS_voice = args['voice'].split('::', 1)[1]
+        try:
+            this_TTS = self.TTS(
+                name='preview',
+                voice=TTS_voice,
+                frame_rate=30,
+                aformat='wav',
+                medias=self.medias,
+            )
+            this_TTS.tx_method_specify(tx_method={'method': 'w2w', 'method_dur': 3})
+            temp_path = str(home_dir / '.rplgen' / 'preview_tempfile.wav').replace('\\', '/')
+            this_TTS.start(text=text, ofile=temp_path)
+            return True, temp_path
+        except Exception as E:
+            print(WarningPrint('PrevFail', E))
+            return False, tr('语音合成失败！检视控制台获取详细信息。')
+
+
+class VoiceChooser(ttk.Frame):
+    def __init__(self, master, screenzoom, medias, voice: str, speech_rate: int, pitch_rate: int, close_func):
+        self.sz = screenzoom
+        super().__init__(master, borderwidth=0)
+        SZ_10 = int(10 * self.sz)
+        SZ_5 = int(5 * self.sz)
+        self.close_func = close_func
+        self.running_thread = None
+
+        if voice.startswith('Beats::'):
+            service = 'Beats'
+            speaker = voice[7:]
+        elif voice.startswith('Local::'):
+            service = 'Local'
+            speaker = voice[7:]
+        else:
+            service = 'Local'
+            speaker = voice
+
+        self.title = ttk.Label(master=self, text=tr('选择音源'), font=(Link['system_font_family'], 15, 'bold'))
+        self.argument_notebook = ttk.Notebook(master=self, bootstyle='primary')
+        self.args_frame = {
+            'Local': LocalVoiceArgs(
+                master=self.argument_notebook,
+                screenzoom=self.sz,
+                voice=speaker,
+                speech_rate=speech_rate,
+                pitch_rate=pitch_rate,
+            ),
+            'Beats': BeatsVoiceArgs(
+                master=self.argument_notebook,
+                screenzoom=self.sz,
+                voice=speaker if service == 'Beats' else '',
+                speech_rate=0,
+                pitch_rate=0,
+                medias=medias,
+            ),
+        }
+        self.service_name = {
+            'zh': {'Local': '本地TTS', 'Beats': '节奏音'},
+            'en': {'Local': 'Local TTS', 'Beats': 'Beats'},
+        }.get(preference.lang, {'Local': '本地TTS', 'Beats': '节奏音'})
+
+        for keyword in self.args_frame:
+            self.argument_notebook.add(self.args_frame[keyword], text=self.service_name[keyword])
+        self.argument_notebook.select(self.args_frame[service])
+
+        self.preview_frame = ttk.LabelFrame(master=self, text=tr('测试文本'), padding=(SZ_10, SZ_5, SZ_10, SZ_10))
+        self.preview_text = ttk.Text(master=self.preview_frame, font=(Link['system_font_family'], 12), height=5, width=20)
+        self.preview_text.insert('end', tr('在这里输入你想要合成的文本！'))
+        self.preview_text.pack(fill='both', expand=True)
+
+        self.button_frame = ttk.Frame(master=self)
+        self.buttons = {
+            'confirm': ttk.Button(master=self.button_frame, bootstyle='primary', text=tr('确定'), command=self.comfirm),
+            'preview': ttk.Button(master=self.button_frame, bootstyle='primary', text=tr('试听'), command=self.preview),
+            'save': ttk.Button(master=self.button_frame, bootstyle='primary', text=tr('保存'), command=self.savefile),
+            'copy': ttk.Button(master=self.button_frame, bootstyle='primary', text=tr('复制'), command=self.copy_args),
+        }
+        for keyword in self.buttons:
+            self.buttons[keyword].pack(side='left', fill='x', expand=True, padx=SZ_10, ipady=SZ_5)
+        self.update_items()
+
+    def update_items(self):
+        SZ_10 = int(10 * self.sz)
+        SZ_5 = int(5 * self.sz)
+        self.title.pack(side='top', fill='x', padx=SZ_10, pady=[SZ_10, SZ_5])
+        self.argument_notebook.pack(side='top', fill='x', padx=SZ_10, pady=SZ_5)
+        self.preview_frame.pack(side='top', fill='both', expand=True, padx=SZ_10, pady=SZ_5)
+        self.button_frame.pack(side='top', fill='x', padx=SZ_10, pady=[SZ_5, SZ_10])
+
+    def get_select_args(self) -> VoiceArgs:
+        service_name: str = self.argument_notebook.tab(self.argument_notebook.select(), 'text')
+        service = {value: key for key, value in self.service_name.items()}[service_name]
+        return self.args_frame[service]
+
+    def copy_args(self):
+        this_VoiceArgs = self.get_select_args()
+        try:
+            args = this_VoiceArgs.get_args()
+        except ValueError as E:
+            Messagebox().show_error(message=str(E), title=tr('错误'), parent=self)
+            return
+        self.clipboard_clear()
+        self.clipboard_append('\t'.join([str(x) for x in args.values()]))
+
+    def comfirm(self):
+        this_VoiceArgs = self.get_select_args()
+        try:
+            args = this_VoiceArgs.get_args()
+            self.close_func(result=args)
+        except ValueError as E:
+            Messagebox().show_error(message=str(E), title=tr('错误'), parent=self)
+            return
+
+    def preview_command(self) -> bool:
+        this_VoiceArgs = self.get_select_args()
+        ptext = self.preview_text.get('0.0', 'end')
+        status, message = this_VoiceArgs.exec_synthesis(text=ptext)
+        if status:
+            try:
+                Audio(filepath=message).preview(None)
+                return True
+            except Exception as E:
+                print(WarningPrint('AuPlayFail', E))
+                self.message = ['播放失败', '无法播放音频文件！']
+                return False
+        else:
+            self.message = ['合成失败', message]
+            return False
+
+    def savefile_command(self) -> bool:
+        this_VoiceArgs = self.get_select_args()
+        ptext = self.preview_text.get('0.0', 'end')
+        status, message = this_VoiceArgs.exec_synthesis(text=ptext)
+        if status:
+            try:
+                voice_this = this_VoiceArgs.variables['voice'].get()
+                default_filename = voice_this.split(':')[0] + '_' + mod62_timestamp() + '.wav'
+                save_path = asksaveasfilename(initialfile=default_filename, filetypes=[('音频文件', '*.wav')])
+                if save_path != '':
+                    copy(message, save_path)
+                    return True
+                return False
+            except Exception as E:
+                print(WarningPrint('SaveFail', E))
+                self.message = ['保存失败', '无法保存音频文件！']
+                return False
+        else:
+            self.message = ['合成失败', message]
+            return False
+
+    def preview(self):
+        self.message = None
+        if self.running_thread and self.running_thread.is_alive():
+            return
+        self.running_thread = threading.Thread(target=self.preview_command)
+        self.running_thread.start()
+        self.after(500, self.wait_message)
+
+    def savefile(self):
+        self.message = None
+        if self.running_thread and self.running_thread.is_alive():
+            return
+        self.running_thread = threading.Thread(target=self.savefile_command)
+        self.running_thread.start()
+        self.after(500, self.wait_message)
+
+    def wait_message(self):
+        if not self.running_thread.is_alive():
+            if self.message:
+                title, message = self.message
+                Messagebox().show_error(message=message, title=title, parent=self)
+        else:
+            self.after(500, self.wait_message)
+
+
+class VoiceChooserDialog(Dialog):
+    def __init__(self, screenzoom, medias, parent=None, title="选择语音音源", voice='', speechrate=0, pitchrate=0):
+        super().__init__(parent, title, alert=False)
+        self.sz = screenzoom
+        self.voice = voice
+        self.speech_rate = speechrate
+        self.pitch_rate = pitchrate
+        self.medias = medias
+
+    def close_dialog(self, result=None):
+        self._result = result
+        self._toplevel.destroy()
+
+    def create_body(self, master):
+        self.voice_chooser = VoiceChooser(
+            master,
+            screenzoom=self.sz,
+            medias=self.medias,
+            voice=self.voice,
+            speech_rate=self.speech_rate,
+            pitch_rate=self.pitch_rate,
+            close_func=self.close_dialog,
+        )
+        self.voice_chooser.pack(fill='both', expand=True)
+
+    def create_buttonbox(self, master):
+        pass

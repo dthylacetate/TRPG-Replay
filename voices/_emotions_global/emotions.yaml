@@ -1,0 +1,82 @@
+# 全局通用情绪配置（所有角色开箱即用）
+# 角色专属目录 voices/<voice_id>/emotions.yaml 可覆盖同名情绪
+# 支持的 key 同时兼容英文标识和中文别名
+
+neutral:
+  label: "平静"
+  aliases: ["平静", "默认", "normal", "default"]
+  indextts2:
+    emo_audio: null
+    emo_alpha: 0.0
+  qwen3:
+    instruct: ""
+
+happy:
+  label: "开心"
+  aliases: ["开心", "高兴", "愉快", "笑"]
+  indextts2:
+    emo_audio: "_emotions_global/happy.wav"
+    emo_alpha: 0.65
+    emo_text: "用开心、轻快、带着笑意的语气说话"
+  qwen3:
+    instruct: "用开心、轻快、带着笑意的语气说话"
+
+angry:
+  label: "愤怒"
+  aliases: ["愤怒", "生气", "怒", "质问"]
+  indextts2:
+    emo_audio: "_emotions_global/angry.wav"
+    emo_alpha: 0.75
+    emo_text: "用愤怒、严厉、情绪激动的语气说话"
+  qwen3:
+    instruct: "用愤怒、严厉、情绪激动的语气说话"
+
+sad:
+  label: "悲伤"
+  aliases: ["悲伤", "难过", "低落", "沮丧"]
+  indextts2:
+    emo_audio: "_emotions_global/sad.wav"
+    emo_alpha: 0.70
+    emo_text: "用低落、悲伤、略带哽咽的语气说话"
+  qwen3:
+    instruct: "用低落、悲伤、缓慢而沉重的语气说话"
+
+panic:
+  label: "惊恐"
+  aliases: ["惊恐", "害怕", "慌张", "恐惧", "大失败"]
+  indextts2:
+    emo_audio: "_emotions_global/panic.wav"
+    emo_alpha: 0.80
+    emo_text: "用惊恐、慌张、语速急促且略带颤抖的语气说话"
+  qwen3:
+    instruct: "用惊恐、慌张、语速急促且略带颤抖的语气说话"
+
+whisper:
+  label: "低语"
+  aliases: ["低语", "悄悄话", "轻声", "耳语"]
+  indextts2:
+    emo_audio: "_emotions_global/whisper.wav"
+    emo_alpha: 0.75
+    emo_text: "压低声音、神秘而轻声地悄悄说话"
+  qwen3:
+    instruct: "压低声音、神秘而轻声地悄悄说话"
+
+sarcastic:
+  label: "吐槽"
+  aliases: ["吐槽", "调侃", "嘲讽", "无语"]
+  indextts2:
+    emo_audio: "_emotions_global/sarcastic.wav"
+    emo_alpha: 0.65
+    emo_text: "用无奈、调侃、带点吐槽和阴阳怪气的语气说话"
+  qwen3:
+    instruct: "用无奈、调侃、带点吐槽的口吻说话"
+
+serious:
+  label: "严肃"
+  aliases: ["严肃", "正经", "沉重", "悬疑"]
+  indextts2:
+    emo_audio: "_emotions_global/serious.wav"
+    emo_alpha: 0.60
+    emo_text: "用严肃、沉稳、略带悬疑压迫感的语气说话"
+  qwen3:
+    instruct: "用严肃、沉稳、略带悬疑压迫感的语气说话"

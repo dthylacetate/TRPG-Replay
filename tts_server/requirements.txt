@@ -1,0 +1,17 @@
+# Local Dual-Engine TTS Server dependencies (recommended Python 3.10 - 3.12 with CUDA)
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.7.0
+pyyaml>=6.0.1
+soundfile>=0.12.1
+numpy>=1.24.0
+
+# Install PyTorch CUDA first (for RTX 3080):
+#   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124
+#
+# Install Qwen3-TTS:
+#   pip install qwen-tts
+#
+# Install IndexTTS2:
+#   git clone https://github.com/index-tts/index-tts.git
+#   cd index-tts && pip install -e .

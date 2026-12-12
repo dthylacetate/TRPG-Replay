@@ -1,0 +1,50 @@
+{
+    "themes":[
+        {
+            "rplgenlight": {
+                "type": "light",
+                "colors": {
+                    "primary": "#158cba",
+                    "secondary": "#919191",
+                    "success": "#555555",
+                    "info": "#e6e6e6",
+                    "warning": "#ff851b",
+                    "danger": "#ff4136",
+                    "light": "#f0f0f0",
+                    "dark": "#555555",
+                    "bg": "#ffffff",
+                    "fg": "#555555",
+                    "selectbg": "#919191",
+                    "selectfg": "#ffffff",
+                    "border": "#ced4da",
+                    "inputfg": "#555555",
+                    "inputbg": "#fff",
+                    "active": "#e5e5e5"
+                }
+            }
+        },
+        {
+            "rplgendark": {
+                "type": "dark",
+                "colors": {
+                    "primary": "#8352a4",
+                    "secondary": "#737980",
+                    "success": "#252426",
+                    "info": "#262626",
+                    "warning": "#5171b0",
+                    "danger": "#c02828",
+                    "light": "#3e3d40",
+                    "dark": "#eeeeee",
+                    "bg": "#333333",
+                    "fg": "#eeeeee",
+                    "selectbg": "#554959",
+                    "selectfg": "#eeeeee",
+                    "border": "#0f274d",
+                    "inputfg": "#eeeeee",
+                    "inputbg": "#3e3d40",
+                    "active": "#2B4155"
+                }
+            }
+        }
+    ]
+}

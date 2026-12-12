@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+tts_venv/
+app_venv/
+
+# Local model checkpoints & TTS cache (too large for git)
+models/
+cache/
+
+# Voice audio files (keep yaml configs, ignore large wavs by default — remove line below if you want to version voices)
+voices/**/*.wav
+!voices/_emotions_global/.gitkeep
+
+# Output & temporary files
+output/
+*.mp4
+*.log
+.DS_Store
+Thumbs.db

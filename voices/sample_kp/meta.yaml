@@ -1,0 +1,10 @@
+# 示例音色配置（放入 ref.wav 后即可使用，也可通过 /voice_design 自动生成）
+id: sample_kp
+name: "示例KP（沉稳旁白）"
+description: "沉稳、略带悬疑感的中年男声，适合克苏鲁跑团KP旁白"
+default_engine: "indextts2"
+gender: "male"
+tags: ["kp", "旁白", "沉稳", "悬疑"]
+ref_audio: "ref.wav"
+# 可选：ref.wav 对应的准确台词文本（Qwen3-TTS 克隆时有文本效果更好）
+ref_text: ""

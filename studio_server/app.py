@@ -52,7 +52,10 @@ from core.ProjConfig import Config as RplConfig, preference as rpl_preference  #
 from core.ScriptParser import CharTable, MediaDef, RplGenLog  # noqa: E402
 from core.GUI_TableStruct_ZH import (  # noqa: E402
     EditTableStruct,
+    NewElement,
+    True_False,
     alignments,
+    charactor_columns,
     chatalign,
     fill_mode,
     fit_axis,
@@ -114,6 +117,29 @@ MEDIA_CATEGORIES: Dict[str, Dict[str, Any]] = {
                 "projection": "C",
                 "label_color": "Lavender",
             },
+            "RichText": {
+                "type": "RichText",
+                "fontfile": "./assets/SourceHanSansCN-Regular.otf",
+                "fontsize": 40,
+                "color": [255, 255, 255, 255],
+                "line_limit": 20,
+                "scale": 1.0,
+                "sub_key": ["Key1"],
+                "sub_icon": ["None"],
+                "label_color": "Lavender",
+            },
+            "HPLabel": {
+                "type": "HPLabel",
+                "fontfile": "./assets/SourceHanSansCN-Regular.otf",
+                "fontsize": 40,
+                "color": [255, 255, 255, 255],
+                "fg_path": "#66ccff",
+                "bg_path": "#777777",
+                "align": "left",
+                "width": 0,
+                "repeat": 2,
+                "label_color": "Lavender",
+            },
         },
     },
     "Bubble": {
@@ -123,22 +149,78 @@ MEDIA_CATEGORIES: Dict[str, Dict[str, Any]] = {
             "Bubble": {
                 "type": "Bubble",
                 "filepath": None,
-                "Main_Text": "None",
-                "Header_Text": "None",
+                "Main_Text": "$Text()",
+                "Header_Text": None,
                 "pos": [0, 0],
                 "mt_pos": [100, 820],
+                "mt_rotate": 0,
                 "ht_pos": [100, 760],
+                "ht_rotate": 0,
                 "ht_target": "Name",
                 "align": "left",
+                "vertical_align": "top",
+                "head_align": "left",
+                "line_distance": 1.5,
+                "line_num_est": 4,
+                "scale": 1.0,
+                "label_color": "Iris",
+            },
+            "Balloon": {
+                "type": "Balloon",
+                "filepath": None,
+                "Main_Text": "$Text()",
+                "Header_Text": [None],
+                "pos": [0, 0],
+                "mt_pos": [100, 820],
+                "mt_rotate": 0,
+                "ht_pos": [[100, 760]],
+                "ht_rotate": [0],
+                "ht_target": ["Name"],
+                "align": "left",
+                "vertical_align": "top",
+                "head_align": ["left"],
+                "line_distance": 1.5,
+                "line_num_est": 4,
+                "scale": 1.0,
+                "label_color": "Iris",
+            },
+            "DynamicBubble": {
+                "type": "DynamicBubble",
+                "filepath": None,
+                "Main_Text": "$Text()",
+                "Header_Text": None,
+                "pos": [0, 0],
+                "mt_pos": [100, 820],
+                "mt_end": [600, 960],
+                "ht_pos": [100, 760],
+                "ht_target": "Name",
+                "fill_mode": "stretch",
+                "fit_axis": "free",
                 "line_distance": 1.5,
                 "scale": 1.0,
+                "label_color": "Iris",
+            },
+            "ChatWindow": {
+                "type": "ChatWindow",
+                "filepath": None,
+                "pos": [0, 0],
+                "scale": 1.0,
+                "sub_key": ["Key1"],
+                "sub_Bubble": ["$Bubble()"],
+                "sub_Anime": [None],
+                "sub_align": ["left"],
+                "sub_pos": [0, 0],
+                "sub_end": [800, 800],
+                "am_left": [0, 0],
+                "am_right": [600, 0],
+                "sub_distance": 50,
                 "label_color": "Iris",
             },
         },
     },
     "Animation": {
         "label": "立绘 (Animation)",
-        "types": ["Animation", "GroupedAnimation", "BuiltInAnimation"],
+        "types": ["Animation", "Sprite", "GroupedAnimation", "BuiltInAnimation"],
         "defaults": {
             "Animation": {
                 "type": "Animation",
@@ -147,6 +229,18 @@ MEDIA_CATEGORIES: Dict[str, Dict[str, Any]] = {
                 "scale": 1.0,
                 "tick": 1,
                 "loop": True,
+                "label_color": "Caribbean",
+            },
+            "Sprite": {
+                "type": "Sprite",
+                "filepath": None,
+                "eyepath": None,
+                "mouthpath": None,
+                "pos": [0, 0],
+                "scale": 1.0,
+                "tick": 1,
+                "blink_mean": 4.0,
+                "blink_std": 1.0,
                 "label_color": "Caribbean",
             },
         },
@@ -493,9 +587,118 @@ def _script_struct_to_rows(script_struct: Dict[str, Any]) -> List[Dict[str, Any]
 # ---------------------------------------------------------------------------
 
 
+def _clean_enum_options(mapping: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Convert original GUI_TableStruct_ZH {'中文': "'val'"} maps into clean {label, value} lists."""
+    opts: List[Dict[str, Any]] = []
+    for k, v in mapping.items():
+        clean_v: Any = v
+        if isinstance(v, str) and len(v) >= 2 and v[0] == "'" and v[-1] == "'":
+            clean_v = v[1:-1]
+        opts.append({"label": str(k), "value": clean_v})
+    return opts
+
+
+def _resolve_field_widget(mtype: str, valuekey: str, vtype: str) -> Dict[str, Any]:
+    """Match original GUI_ElementEdit.MediaEdit.update_media_element_prop() widget definitions."""
+    # Enum dropdowns (select)
+    if valuekey == "label_color":
+        return {"kind": "select", "enum": "label_colors"}
+    if valuekey == "align":
+        return {"kind": "select", "enum": "left_right" if mtype == "HPLabel" else "alignments"}
+    if valuekey == "head_align":
+        return {"kind": "select", "enum": "alignments"}
+    if valuekey == "vertical_align":
+        return {"kind": "select", "enum": "vertical_alignments"}
+    if valuekey == "projection":
+        return {"kind": "select", "enum": "projection"}
+    if valuekey == "fill_mode":
+        return {"kind": "select", "enum": "fill_mode"}
+    if valuekey == "fit_axis":
+        return {"kind": "select", "enum": "fit_axis"}
+    if valuekey == "sub_align":
+        return {"kind": "select", "enum": "chatalign"}
+    if valuekey == "speed_formula":
+        return {"kind": "select", "enum": "formulas"}
+    if valuekey == "ht_target":
+        return {"kind": "select", "enum": "charactor_columns", "include_custom_cols": True}
+    if valuekey == "loop" or vtype == "bool":
+        return {"kind": "select", "enum": "true_false", "is_bool": True}
+
+    # Media object references (dropdown with $ prefix handling)
+    if valuekey == "Main_Text":
+        return {"kind": "media_ref", "ref_type": "text", "presets": ["Text()"]}
+    if valuekey == "Header_Text":
+        return {"kind": "media_ref", "ref_type": "text", "presets": ["None", "Text()"]}
+    if valuekey == "sub_Bubble":
+        return {"kind": "media_ref", "ref_type": "subbubble", "presets": ["Bubble()"]}
+    if valuekey == "sub_Anime":
+        return {"kind": "media_ref", "ref_type": "anime", "presets": ["None"]}
+
+    # Position combobox (either existing Pos/FreePos/PosGrid/BezierCurve or manual [x, y])
+    if valuekey == "pos" and mtype in ("Bubble", "Balloon", "DynamicBubble", "ChatWindow", "Animation", "Sprite", "Background", "BezierCurve"):
+        return {"kind": "pos_combo", "allow_bezier": mtype != "BezierCurve"}
+    if valuekey == "anchor" and mtype == "BezierCurve":
+        return {"kind": "pos_combo", "allow_bezier": False}
+
+    # Color pickers
+    if valuekey in ("color", "edge_color"):
+        return {"kind": "color"}
+
+    # File pickers
+    if valuekey == "fontfile":
+        return {"kind": "file", "file_kind": "font"}
+    if valuekey in ("filepath", "eyepath", "mouthpath", "fg_path", "bg_path", "sub_icon"):
+        if mtype in ("Audio", "BGM"):
+            return {"kind": "file", "file_kind": "audio"}
+        return {"kind": "file", "file_kind": "image"}
+
+    # Numeric spinboxes with exact original min/max/step
+    num_ranges: Dict[tuple, tuple] = {
+        ("PosGrid", "x_step"): (1, 100, 1),
+        ("PosGrid", "y_step"): (1, 100, 1),
+        ("BezierCurve", "frame_point"): (0, 3000, 5),
+        ("Text", "fontsize"): (0, 300, 5),
+        ("StrokeText", "fontsize"): (0, 300, 5),
+        ("RichText", "fontsize"): (0, 300, 5),
+        ("HPLabel", "fontsize"): (0, 300, 5),
+        ("Text", "line_limit"): (0, 100, 1),
+        ("StrokeText", "line_limit"): (0, 100, 1),
+        ("RichText", "line_limit"): (0, 100, 1),
+        ("HPLabel", "width"): (0, 1000, 50),
+        ("HPLabel", "repeat"): (0, 100, 1),
+        ("StrokeText", "edge_width"): (0, 30, 1),
+        ("RichText", "scale"): (0.1, 3.0, 0.1),
+        ("Bubble", "line_distance"): (0.8, 3.0, 0.1),
+        ("Balloon", "line_distance"): (0.8, 3.0, 0.1),
+        ("DynamicBubble", "line_distance"): (0.8, 3.0, 0.1),
+        ("Bubble", "mt_rotate"): (-180, 180, 1),
+        ("Balloon", "mt_rotate"): (-180, 180, 1),
+        ("Bubble", "ht_rotate"): (-180, 180, 1),
+        ("Balloon", "ht_rotate"): (-180, 180, 1),
+        ("Bubble", "line_num_est"): (1, 10, 1),
+        ("Balloon", "line_num_est"): (1, 10, 1),
+        ("ChatWindow", "sub_distance"): (0, 1000, 10),
+        ("Animation", "tick"): (1, 30, 1),
+        ("Sprite", "tick"): (1, 30, 1),
+        ("Sprite", "blink_mean"): (0.5, 10.0, 0.1),
+        ("Sprite", "blink_std"): (0.0, 3.0, 0.1),
+        ("Audio", "volume"): (0, 100, 10),
+        ("BGM", "volume"): (0, 100, 10),
+    }
+    if valuekey == "scale" and mtype in ("Bubble", "Balloon", "DynamicBubble", "ChatWindow", "Animation", "Sprite", "Background"):
+        return {"kind": "number", "min": 0.1, "max": 3.0, "step": 0.05}
+    if (mtype, valuekey) in num_ranges:
+        mn, mx, st = num_ranges[(mtype, valuekey)]
+        return {"kind": "number", "min": mn, "max": mx, "step": st}
+    if vtype in ("int", "float"):
+        return {"kind": "number", "step": 1 if vtype == "int" else 0.1}
+
+    return {"kind": "text"}
+
+
 @app.get("/api/schema")
 def api_get_schema() -> Dict[str, Any]:
-    """Export original GUI_TableStruct_ZH schema for MediaDef & CharTable."""
+    """Export original GUI_TableStruct_ZH schema, NewElement Chinese metadata, and exact widget rules."""
     media_schemas: Dict[str, Any] = {}
     mdf_struct = EditTableStruct.get("MediaDef", {})
     for key, val in mdf_struct.items():
@@ -509,17 +712,20 @@ def api_get_schema() -> Dict[str, Any]:
             for fkey, fdef in (sep_def.get("Content") or {}).items():
                 if not isinstance(fdef, dict):
                     continue
+                vkey = fdef.get("valuekey", fkey)
+                vtype = fdef.get("vtype", "str")
                 fields.append(
                     {
                         "key": fkey,
-                        "valuekey": fdef.get("valuekey", fkey),
+                        "valuekey": vkey,
                         "label": str(fdef.get("ktext", fkey)).rstrip("：:"),
                         "tooltip": fdef.get("tooltip") or "",
                         "vitem": fdef.get("vitem", "entry"),
                         "ditem": fdef.get("ditem", "label"),
                         "dtext": fdef.get("dtext", ""),
-                        "vtype": fdef.get("vtype", "str"),
+                        "vtype": vtype,
                         "default": fdef.get("default"),
+                        "widget": _resolve_field_widget(key, vkey, vtype),
                     }
                 )
             sections.append(
@@ -532,20 +738,43 @@ def api_get_schema() -> Dict[str, Any]:
             )
         media_schemas[key] = sections
 
+    # Export original NewElement Chinese names & hover tooltips per category
+    new_elements: Dict[str, List[Dict[str, str]]] = {}
+    type_labels: Dict[str, str] = {}
+    for cat_key in MEDIA_CATEGORIES:
+        cat_items: List[Dict[str, str]] = []
+        raw_cat = NewElement.get(cat_key, {})
+        for sub_type, meta in raw_cat.items():
+            label = str(meta.get("text", sub_type))
+            tooltip = str(meta.get("tooltip", ""))
+            type_labels[sub_type] = label
+            cat_items.append(
+                {
+                    "type": sub_type,
+                    "label": label,
+                    "tooltip": tooltip,
+                }
+            )
+        new_elements[cat_key] = cat_items
+
     return {
         "ok": True,
         "categories": MEDIA_CATEGORIES,
+        "new_elements": new_elements,
+        "type_labels": type_labels,
         "media_schemas": media_schemas,
         "enums": {
-            "label_colors": list(label_colors.keys()) if isinstance(label_colors, dict) else label_colors,
-            "alignments": list(alignments.keys()) if isinstance(alignments, dict) else alignments,
-            "vertical_alignments": list(vertical_alignments.keys()) if isinstance(vertical_alignments, dict) else vertical_alignments,
-            "chatalign": list(chatalign.keys()) if isinstance(chatalign, dict) else chatalign,
-            "projection": list(projection.keys()) if isinstance(projection, dict) else projection,
-            "fill_mode": list(fill_mode.keys()) if isinstance(fill_mode, dict) else fill_mode,
-            "fit_axis": list(fit_axis.keys()) if isinstance(fit_axis, dict) else fit_axis,
-            "left_right": list(left_right.keys()) if isinstance(left_right, dict) else left_right,
-            "formulas": list(formulas.keys()) if isinstance(formulas, dict) else formulas,
+            "label_colors": _clean_enum_options(label_colors),
+            "alignments": _clean_enum_options(alignments),
+            "vertical_alignments": _clean_enum_options(vertical_alignments),
+            "chatalign": _clean_enum_options(chatalign),
+            "projection": _clean_enum_options(projection),
+            "fill_mode": _clean_enum_options(fill_mode),
+            "fit_axis": _clean_enum_options(fit_axis),
+            "left_right": _clean_enum_options(left_right),
+            "formulas": _clean_enum_options(formulas),
+            "charactor_columns": _clean_enum_options(charactor_columns),
+            "true_false": _clean_enum_options(True_False),
         },
     }
 
@@ -641,11 +870,20 @@ def api_get_project(path: str = Query(...)) -> Dict[str, Any]:
                 "rows": _script_struct_to_rows(sstruct),
             }
 
+    chartab = data.get("chartab", {})
+    custom_cols: List[str] = []
+    try:
+        ct = CharTable(dict_input=chartab)
+        custom_cols = list(ct.customize_col)
+    except Exception:
+        pass
+
     return {
         "ok": True,
         "project_path": str(proj_file),
         "config": cfg,
-        "chartab": data.get("chartab", {}),
+        "chartab": chartab,
+        "custom_columns": custom_cols,
         "mediadef": data.get("mediadef", {}),
         "scripts": scripts,
     }

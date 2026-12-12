@@ -586,3 +586,160 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 }
 .toast.ok { border-left-color: var(--ok); }
 .toast.err { border-left-color: var(--err); }
+
+/* ================= Media New-Element Panel & Hover Tooltip ================= */
+.media-new-panel {
+  border-top: 1px solid var(--border);
+  background: #1b1b1c;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.media-new-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.media-new-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.media-new-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 6px 8px;
+  background: #252526;
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  color: var(--text-bright);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.1s, border-color 0.1s;
+}
+.media-new-btn:hover {
+  background: #2d2d30;
+  border-color: var(--accent);
+}
+.media-new-btn .mnb-plus {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
+}
+.media-new-btn .mnb-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.media-new-import-row {
+  margin-top: 2px;
+}
+
+/* Floating VS Code Hover Tooltip */
+.vsc-hover-tip {
+  position: fixed;
+  z-index: 1500;
+  max-width: 280px;
+  padding: 8px 10px;
+  background: #252526;
+  border: 1px solid #454545;
+  border-left: 3px solid var(--accent);
+  border-radius: 2px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
+  color: var(--text-bright);
+  font-size: 12px;
+  line-height: 1.5;
+  pointer-events: none;
+  display: none;
+}
+.vsc-hover-tip .tip-title {
+  font-weight: 600;
+  color: #fff;
+  margin-bottom: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.vsc-hover-tip .tip-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--teal);
+  font-weight: 400;
+}
+.vsc-hover-tip .tip-desc {
+  color: var(--text-main);
+  white-space: pre-wrap;
+}
+.vsc-hover-tip .tip-hint {
+  margin-top: 5px;
+  padding-top: 4px;
+  border-top: 1px solid #333;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* ================= Enhanced Media Form Controls ================= */
+.color-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.color-picker-row input[type="color"] {
+  width: 30px;
+  height: 26px;
+  padding: 1px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.color-picker-row input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+}
+.pos-combo-row {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.pos-combo-row input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+}
+.pos-combo-row select {
+  width: 118px;
+  flex-shrink: 0;
+}
+.form-section-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.form-section-hdr .form-section-title {
+  margin-bottom: 0;
+}
+.form-section-btns {
+  display: flex;
+  gap: 4px;
+}
+.form-row label .lbl-q {
+  display: inline-block;
+  margin-left: 4px;
+  color: var(--text-muted);
+  cursor: help;
+}

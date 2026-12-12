@@ -299,18 +299,22 @@
         <!-- View C: MediaDef Editor (Left item list + Center Live Canvas + Right Schema Form) -->
         <div class="ed-view" id="view-media">
           <div class="split-3">
-            <!-- Left: Media items in this category -->
+            <!-- Left: Media items in this category + Original-style Chinese New Element Buttons with Hover Tooltips -->
             <div class="s3-list-col">
               <div class="s3-col-hdr">
                 <span id="media-cat-title">媒体列表</span>
-                <div class="s3-hdr-btns">
-                  <select id="media-new-type" class="mini-select" title="新增媒体子类"></select>
-                  <button id="btn-media-add" class="vsc-btn sm primary" title="新建空白媒体">+</button>
-                </div>
+                <span class="tree-count" id="media-cat-count">0</span>
               </div>
               <div class="s3-list" id="media-item-list"></div>
-              <div class="s3-col-ftr">
-                <button id="btn-media-import-file" class="vsc-btn sm full" title="导入本地文件并创建当前分类媒体">导入文件到本分类...</button>
+              <div class="media-new-panel">
+                <div class="media-new-hdr">
+                  <span>新增子项</span>
+                  <span class="muted small">悬停查看说明</span>
+                </div>
+                <div class="media-new-grid" id="media-new-grid"></div>
+                <div class="media-new-import-row" id="media-import-row">
+                  <button id="btn-media-import-file" class="vsc-btn sm full" title="从本地选择文件并批量创建当前分类媒体">从文件批量导入...</button>
+                </div>
               </div>
             </div>
             <!-- Center: Live 1080p Canvas Preview -->

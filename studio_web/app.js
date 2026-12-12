@@ -623,27 +623,134 @@ async function exportCurrentPrXml() {
 }
 
 // =========================================================================
-// View 2: MediaDef Visual Editor (Original GUI Parity)
+// View 2: MediaDef Visual Editor (Full Original GUI Parity)
 // =========================================================================
+
+let _hoverTipEl = null;
+function ensureHoverTip() {
+  if (!_hoverTipEl) {
+    _hoverTipEl = document.createElement("div");
+    _hoverTipEl.className = "vsc-hover-tip";
+    document.body.appendChild(_hoverTipEl);
+  }
+  return _hoverTipEl;
+}
+
+function showHoverTip(anchorEl, title, sub, desc, hint) {
+  const tip = ensureHoverTip();
+  tip.innerHTML = `
+    <div class="tip-title"><span>${esc(title)}</span>${sub ? `<span class="tip-sub">${esc(sub)}</span>` : ""}</div>
+    <div class="tip-desc">${esc(desc || "")}</div>
+    ${hint ? `<div class="tip-hint">${esc(hint)}</div>` : ""}
+  `;
+  tip.style.display = "block";
+  const r = anchorEl.getBoundingClientRect();
+  const tw = tip.offsetWidth || 260;
+  const th = tip.offsetHeight || 80;
+  let left = r.right + 10;
+  let top = r.top;
+  if (left + tw > window.innerWidth - 12) {
+    left = Math.max(12, r.left - tw - 10);
+  }
+  if (top + th > window.innerHeight - 12) {
+    top = Math.max(12, window.innerHeight - th - 12);
+  }
+  tip.style.left = `${left}px`;
+  tip.style.top = `${top}px`;
+}
+
+function hideHoverTip() {
+  if (_hoverTipEl) _hoverTipEl.style.display = "none";
+}
+
+function getUniqueMediaName(baseName) {
+  const mediadef = (state.project && state.project.mediadef) || {};
+  if (!mediadef[baseName]) return baseName;
+  let i = 2;
+  while (mediadef[`${baseName}_${i}`]) i++;
+  return `${baseName}_${i}`;
+}
+
+async function createMediaOfType(catKey, mtype, zhLabel) {
+  const defaultName = getUniqueMediaName(`新建${zhLabel || mtype}`);
+  const mname = prompt(`请输入新建「${zhLabel || mtype}」的名称：`, defaultName);
+  if (!mname || !mname.trim()) return;
+  const trimmed = mname.trim();
+  const mediadef = (state.project && state.project.mediadef) || {};
+  if (mediadef[trimmed]) {
+    return toast(`媒体名「${trimmed}」已存在，请换一个名称`, "err");
+  }
+  const catInfo = state.schema.categories[catKey];
+  const defData = JSON.parse(JSON.stringify((catInfo.defaults && catInfo.defaults[mtype]) || { type: mtype }));
+  try {
+    await api("/api/project/media/upsert", {
+      method: "POST",
+      body: { project_path: state.projectPath, media_name: trimmed, data: defData },
+    });
+    state.project.mediadef[trimmed] = defData;
+    state.mediaSelectedKey = trimmed;
+    renderExplorerTrees();
+    renderMediaView(catKey);
+    toast(`已新增${zhLabel || mtype}「${trimmed}」`, "ok");
+  } catch (e) {
+    toast(`新增失败: ${e.message}`, "err");
+  }
+}
 
 function renderMediaView(catKey) {
   if (!state.project || !state.schema) return;
   const catInfo = (state.schema.categories || {})[catKey];
   if (!catInfo) return;
+  const typeLabels = state.schema.type_labels || {};
   $("media-cat-title").textContent = catInfo.label;
 
-  // Populate new-type dropdown
-  const typeSel = $("media-new-type");
-  typeSel.innerHTML = "";
-  for (const t of catInfo.types || []) {
-    const opt = document.createElement("option");
-    opt.value = t;
-    opt.textContent = t;
-    typeSel.appendChild(opt);
+  // Render original-style Chinese New-Element buttons with hover tooltips
+  const newGrid = $("media-new-grid");
+  newGrid.innerHTML = "";
+  const newItems = (state.schema.new_elements || {})[catKey] || (catInfo.types || []).map((t) => ({ type: t, label: typeLabels[t] || t, tooltip: "" }));
+  const kindMap = { Text: "font", Bubble: "image", Animation: "image", Background: "image", Audio: "audio" };
+
+  if (newItems.length === 1) {
+    newGrid.style.gridTemplateColumns = "1fr";
+  } else {
+    newGrid.style.gridTemplateColumns = "1fr 1fr";
+  }
+
+  for (const item of newItems) {
+    const btn = document.createElement("button");
+    btn.className = "media-new-btn";
+    btn.innerHTML = `<span class="mnb-plus">+</span><span class="mnb-label">${esc(item.label)}</span>`;
+    const hint = catKey === "Pos"
+      ? "左键点击：新建空白对象"
+      : "左键点击：新建空白对象 · 右键：从本地文件批量导入";
+    btn.addEventListener("mouseenter", () => showHoverTip(btn, item.label, item.type, item.tooltip, hint));
+    btn.addEventListener("mouseleave", hideHoverTip);
+    btn.onclick = () => {
+      hideHoverTip();
+      createMediaOfType(catKey, item.type, item.label);
+    };
+    btn.oncontextmenu = (e) => {
+      e.preventDefault();
+      hideHoverTip();
+      if (catKey === "Pos") {
+        createMediaOfType(catKey, item.type, item.label);
+      } else {
+        actionImportFiles(kindMap[catKey] || "media", item.type);
+      }
+    };
+    newGrid.appendChild(btn);
+  }
+
+  // Show or hide batch file import row (Pos does not use files)
+  const importRow = $("media-import-row");
+  if (importRow) {
+    importRow.style.display = catKey === "Pos" ? "none" : "block";
   }
 
   const mediadef = state.project.mediadef || {};
   const items = Object.entries(mediadef).filter(([, v]) => (catInfo.types || []).includes(v.type));
+  const cntEl = $("media-cat-count");
+  if (cntEl) cntEl.textContent = String(items.length);
 
   const listEl = $("media-item-list");
   listEl.innerHTML = "";
@@ -654,9 +761,10 @@ function renderMediaView(catKey) {
   }
 
   for (const [mkey, mval] of items) {
+    const zhType = typeLabels[mval.type] || mval.type;
     const div = document.createElement("div");
     div.className = `s3-item ${mkey === state.mediaSelectedKey ? "active" : ""}`;
-    div.innerHTML = `<span>${esc(mkey)}</span><span class="s3-item-type">${esc(mval.type)}</span>`;
+    div.innerHTML = `<span>${esc(mkey)}</span><span class="s3-item-type" title="${esc(mval.type)}">${esc(zhType)}</span>`;
     div.onclick = () => {
       state.mediaSelectedKey = mkey;
       renderMediaView(catKey);
@@ -668,7 +776,7 @@ function renderMediaView(catKey) {
     renderMediaForm(state.mediaSelectedKey, mediadef[state.mediaSelectedKey]);
     refreshMediaPreview(state.mediaSelectedKey, mediadef[state.mediaSelectedKey]);
   } else {
-    $("media-form-body").innerHTML = `<div class="canvas-placeholder">当前分类下暂无媒体对象，点击左上角「+ 新增」创建。</div>`;
+    $("media-form-body").innerHTML = `<div class="canvas-placeholder">当前分类下暂无媒体对象，点击左下角「新增子项」创建。</div>`;
     $("media-canvas-wrap").innerHTML = `<div class="canvas-placeholder">无选中对象</div>`;
     $("media-preview-info").textContent = "";
   }
@@ -681,6 +789,240 @@ function getAvailableMediaNames(filterTypes) {
     .map(([k]) => k);
 }
 
+function rgbaToHex(val) {
+  if (Array.isArray(val) && val.length >= 3) {
+    const [r, g, b] = val.map((n) => Math.max(0, Math.min(255, Number(n) || 0)));
+    return "#" + [r, g, b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  }
+  if (typeof val === "string" && /^#[0-9a-fA-F]{6}/.test(val.trim())) {
+    return val.trim().slice(0, 7);
+  }
+  return "#ffffff";
+}
+
+function hexToRgba(hex, origVal) {
+  const h = hex.replace("#", "");
+  if (h.length !== 6) return [255, 255, 255, 255];
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  const a = Array.isArray(origVal) && origVal.length >= 4 ? Number(origVal[3]) : 255;
+  return [r, g, b, Number.isNaN(a) ? 255 : a];
+}
+
+function cleanDefaultVal(raw) {
+  if (typeof raw === "string" && raw.length >= 2 && raw[0] === "'" && raw[raw.length - 1] === "'") {
+    return raw.slice(1, -1);
+  }
+  return raw;
+}
+
+function buildMediaFieldRow(f, curVal, mtype, extraDataset = {}) {
+  const enums = state.schema.enums || {};
+  const widget = f.widget || { kind: "text" };
+  const vkey = f.valuekey;
+  const row = document.createElement("div");
+  row.className = "form-row";
+  row.dataset.vkey = vkey;
+  row.dataset.vtype = f.vtype || "str";
+  row.dataset.wkind = widget.kind || "text";
+  if (widget.is_bool) row.dataset.isBool = "1";
+  for (const [dk, dv] of Object.entries(extraDataset)) {
+    row.dataset[dk] = String(dv);
+  }
+
+  const lbl = document.createElement("label");
+  lbl.innerHTML = `<span>${esc(f.label)}</span><span class="muted small">${esc(vkey)}</span>`;
+  if (f.tooltip) lbl.title = f.tooltip;
+  row.appendChild(lbl);
+
+  const val = curVal !== undefined ? curVal : cleanDefaultVal(f.default);
+
+  if (widget.kind === "select") {
+    const sel = document.createElement("select");
+    sel.className = "mf-input";
+    let opts = [...(enums[widget.enum] || [])];
+    if (widget.include_custom_cols && state.project && Array.isArray(state.project.custom_columns)) {
+      for (const cc of state.project.custom_columns) {
+        opts.push({ label: `${cc}（自定义）`, value: cc });
+      }
+    }
+    const valStr = widget.is_bool
+      ? String(val === true || val === "True" || val === "true")
+      : String(val === null || val === undefined ? "" : val).replace(/^'|'$/g, "");
+    let matched = false;
+    for (const o of opts) {
+      const opt = document.createElement("option");
+      opt.value = String(o.value);
+      opt.textContent = o.label;
+      if (String(o.value) === valStr) {
+        opt.selected = true;
+        matched = true;
+      }
+      sel.appendChild(opt);
+    }
+    if (!matched && valStr) {
+      const opt = document.createElement("option");
+      opt.value = valStr;
+      opt.textContent = valStr;
+      opt.selected = true;
+      sel.appendChild(opt);
+    }
+    row.appendChild(sel);
+  } else if (widget.kind === "media_ref") {
+    const sel = document.createElement("select");
+    sel.className = "mf-input";
+    let refList = [];
+    if (widget.ref_type === "text") {
+      refList = getAvailableMediaNames(["Text", "StrokeText", "RichText", "HPLabel"]);
+    } else if (widget.ref_type === "subbubble") {
+      refList = getAvailableMediaNames(["Bubble", "Balloon", "DynamicBubble"]);
+    } else if (widget.ref_type === "anime") {
+      refList = getAvailableMediaNames(["Animation", "Sprite", "GroupedAnimation", "BuiltInAnimation"]);
+    }
+    const opts = [];
+    for (const p of widget.presets || []) {
+      if (p === "None") opts.push({ label: "无 (None)", value: "None" });
+      else if (p === "Text()") opts.push({ label: "默认字体 Text()", value: "$Text()" });
+      else if (p === "Bubble()") opts.push({ label: "默认气泡 Bubble()", value: "$Bubble()" });
+      else opts.push({ label: p, value: p });
+    }
+    for (const name of refList) {
+      opts.push({ label: name, value: `$${name}` });
+    }
+    const normCur = (val === null || val === undefined || val === "" || val === "None")
+      ? "None"
+      : (String(val).startsWith("$") ? String(val) : `$${val}`);
+    let matched = false;
+    for (const o of opts) {
+      const opt = document.createElement("option");
+      opt.value = o.value;
+      opt.textContent = o.label;
+      if (o.value === normCur) {
+        opt.selected = true;
+        matched = true;
+      }
+      sel.appendChild(opt);
+    }
+    if (!matched && normCur !== "None") {
+      const opt = document.createElement("option");
+      opt.value = normCur;
+      opt.textContent = normCur.replace(/^\$/, "");
+      opt.selected = true;
+      sel.appendChild(opt);
+    }
+    row.appendChild(sel);
+  } else if (widget.kind === "pos_combo") {
+    const posTypes = widget.allow_bezier ? ["Pos", "FreePos", "PosGrid", "BezierCurve"] : ["Pos", "FreePos", "PosGrid"];
+    const posNames = getAvailableMediaNames(posTypes);
+    const wrap = document.createElement("div");
+    wrap.className = "pos-combo-row";
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.className = "mf-input";
+    inp.value = Array.isArray(val) ? JSON.stringify(val) : (val === null || val === undefined ? "[0, 0]" : String(val));
+    inp.placeholder = "[x, y] 或 $位置名";
+    const sel = document.createElement("select");
+    sel.title = "从项目已定义的定位对象中快速选择";
+    const manualOpt = document.createElement("option");
+    manualOpt.value = "";
+    manualOpt.textContent = posNames.length ? "选定位..." : "无定位对象";
+    sel.appendChild(manualOpt);
+    const curStr = String(val || "");
+    for (const pn of posNames) {
+      const opt = document.createElement("option");
+      opt.value = `$${pn}`;
+      opt.textContent = pn;
+      if (curStr === `$${pn}` || curStr === pn) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    sel.onchange = () => {
+      if (sel.value) inp.value = sel.value;
+    };
+    inp.oninput = () => {
+      const v = inp.value.trim();
+      sel.value = posNames.includes(v.replace(/^\$/, "")) ? `$${v.replace(/^\$/, "")}` : "";
+    };
+    wrap.appendChild(inp);
+    wrap.appendChild(sel);
+    row.appendChild(wrap);
+  } else if (widget.kind === "color") {
+    const wrap = document.createElement("div");
+    wrap.className = "color-picker-row";
+    const picker = document.createElement("input");
+    picker.type = "color";
+    picker.value = rgbaToHex(val);
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.className = "mf-input";
+    inp.value = Array.isArray(val) ? JSON.stringify(val) : (val ? String(val) : "[255, 255, 255, 255]");
+    picker.oninput = () => {
+      let curArr = val;
+      try { curArr = JSON.parse(inp.value); } catch (_) {}
+      inp.value = JSON.stringify(hexToRgba(picker.value, curArr));
+    };
+    inp.oninput = () => {
+      try {
+        const parsed = JSON.parse(inp.value);
+        picker.value = rgbaToHex(parsed);
+      } catch (_) {
+        if (/^#[0-9a-fA-F]{6}/.test(inp.value.trim())) picker.value = inp.value.trim().slice(0, 7);
+      }
+    };
+    wrap.appendChild(picker);
+    wrap.appendChild(inp);
+    row.appendChild(wrap);
+  } else if (widget.kind === "file") {
+    const box = document.createElement("div");
+    box.className = "input-with-btn";
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.className = "mf-input";
+    inp.value = val === null || val === undefined ? "" : String(val);
+    const btn = document.createElement("button");
+    btn.className = "vsc-btn sm";
+    btn.textContent = "浏览...";
+    btn.onclick = async () => {
+      const picked = await pickLocalFiles(widget.file_kind || "image", false);
+      if (picked && picked.length) {
+        inp.value = toProjectRelativeRef(picked[0]);
+      }
+    };
+    box.appendChild(inp);
+    box.appendChild(btn);
+    row.appendChild(box);
+  } else if (widget.kind === "number") {
+    const inp = document.createElement("input");
+    inp.type = "number";
+    inp.className = "mf-input";
+    if (widget.min !== undefined) inp.min = String(widget.min);
+    if (widget.max !== undefined) inp.max = String(widget.max);
+    if (widget.step !== undefined) inp.step = String(widget.step);
+    inp.value = val === null || val === undefined ? "" : String(val);
+    row.appendChild(inp);
+  } else {
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.className = "mf-input";
+    if (Array.isArray(val)) {
+      inp.value = JSON.stringify(val);
+    } else if (val === null || val === undefined) {
+      inp.value = "";
+    } else {
+      inp.value = String(val);
+    }
+    row.appendChild(inp);
+  }
+
+  if (f.tooltip) {
+    const tip = document.createElement("div");
+    tip.className = "field-tip";
+    tip.textContent = f.tooltip.split("\n")[0];
+    row.appendChild(tip);
+  }
+  return row;
+}
+
 function renderMediaForm(mediaKey, sec) {
   const body = $("media-form-body");
   body.innerHTML = "";
@@ -688,7 +1030,6 @@ function renderMediaForm(mediaKey, sec) {
   const schemaSections = (state.schema.media_schemas || {})[mtype];
 
   if (!schemaSections) {
-    // Fallback generic JSON editor
     body.innerHTML = `
       <div class="form-section">
         <div class="form-section-title">${esc(mtype)} 参数 (JSON)</div>
@@ -697,128 +1038,146 @@ function renderMediaForm(mediaKey, sec) {
     return;
   }
 
-  const enums = state.schema.enums || {};
-  const textNames = getAvailableMediaNames(["Text", "StrokeText", "RichText"]);
-  const posNames = getAvailableMediaNames(["Pos", "FreePos", "PosGrid", "BezierCurve"]);
-
   for (const sep of schemaSections) {
-    if (sep.command && sep.command.type === "add_sep") continue; // Skip complex repeatable sub-anchors in simple form
+    if (sep.command && sep.command.type === "add_sep") {
+      // Repeatable sub-sections (Balloon HeadSep, ChatWindow SubSep, BezierCurve AnchorSep, RichText IconifySep)
+      const fields = sep.fields || [];
+      let count = 1;
+      for (const f of fields) {
+        if (Array.isArray(sec[f.valuekey]) && sec[f.valuekey].length > count) {
+          count = sec[f.valuekey].length;
+        }
+      }
+      for (let idx = 0; idx < count; idx++) {
+        const secDiv = document.createElement("div");
+        secDiv.className = "form-section";
+        secDiv.dataset.repeatSep = sep.id;
+        secDiv.dataset.repeatIdx = String(idx);
+
+        const hdr = document.createElement("div");
+        hdr.className = "form-section-hdr";
+        const titleStr = String(sep.title || sep.id).replace("%d", String(idx + 1));
+        hdr.innerHTML = `<div class="form-section-title">${esc(titleStr)}</div>`;
+        if (idx === count - 1) {
+          const btns = document.createElement("div");
+          btns.className = "form-section-btns";
+          const addBtn = document.createElement("button");
+          addBtn.className = "vsc-btn sm";
+          addBtn.textContent = "添加 +";
+          addBtn.onclick = () => {
+            const draft = collectMediaFormData(sec);
+            for (const f of fields) {
+              const arr = Array.isArray(draft[f.valuekey]) ? [...draft[f.valuekey]] : [];
+              const defV = cleanDefaultVal(f.default);
+              const nextV = typeof defV === "string" && defV.includes("%d")
+                ? defV.replace("%d", String(count + 1))
+                : (arr.length ? JSON.parse(JSON.stringify(arr[arr.length - 1])) : defV);
+              arr.push(nextV);
+              draft[f.valuekey] = arr;
+            }
+            state.project.mediadef[mediaKey] = draft;
+            renderMediaForm(mediaKey, draft);
+          };
+          btns.appendChild(addBtn);
+          if (count > 1) {
+            const delBtn = document.createElement("button");
+            delBtn.className = "vsc-btn sm danger";
+            delBtn.textContent = "删除 -";
+            delBtn.onclick = () => {
+              const draft = collectMediaFormData(sec);
+              for (const f of fields) {
+                if (Array.isArray(draft[f.valuekey]) && draft[f.valuekey].length > 1) {
+                  draft[f.valuekey] = draft[f.valuekey].slice(0, -1);
+                }
+              }
+              state.project.mediadef[mediaKey] = draft;
+              renderMediaForm(mediaKey, draft);
+            };
+            btns.appendChild(delBtn);
+          }
+          hdr.appendChild(btns);
+        }
+        secDiv.appendChild(hdr);
+
+        for (const f of fields) {
+          const arr = sec[f.valuekey];
+          const itemVal = Array.isArray(arr) ? arr[idx] : undefined;
+          secDiv.appendChild(buildMediaFieldRow(f, itemVal, mtype, { repeatIdx: idx }));
+        }
+        body.appendChild(secDiv);
+      }
+      continue;
+    }
+
     const secDiv = document.createElement("div");
     secDiv.className = "form-section";
     secDiv.innerHTML = `<div class="form-section-title">${esc(sep.title)}</div>`;
+    let hasVisibleField = false;
 
     for (const f of sep.fields || []) {
       if (f.valuekey === "$key" || f.valuekey === "type") continue;
-      const vkey = f.valuekey;
-      const curVal = sec[vkey] !== undefined ? sec[vkey] : f.default;
-      const row = document.createElement("div");
-      row.className = "form-row";
-      row.dataset.vkey = vkey;
-      row.dataset.vtype = f.vtype || "str";
-
-      const lbl = document.createElement("label");
-      lbl.innerHTML = `<span>${esc(f.label)}</span><span class="muted small">${esc(vkey)}</span>`;
-      row.appendChild(lbl);
-
-      // Decide best control
-      const isFileField = vkey === "filepath" || vkey === "fontfile";
-      const isBoolField = f.vtype === "bool" || typeof curVal === "boolean";
-      const isTextRef = vkey === "Main_Text" || vkey === "Header_Text";
-      const isColorLabel = vkey === "label_color";
-      const isAlign = vkey === "align";
-
-      if (isBoolField) {
-        const chk = document.createElement("input");
-        chk.type = "checkbox";
-        chk.className = "mf-input";
-        chk.checked = curVal === true || curVal === "True";
-        const wrap = document.createElement("label");
-        wrap.className = "check-row";
-        wrap.appendChild(chk);
-        wrap.appendChild(document.createTextNode("启用"));
-        row.appendChild(wrap);
-      } else if (isTextRef) {
-        const sel = document.createElement("select");
-        sel.className = "mf-input";
-        for (const optVal of ["None", ...textNames]) {
-          const o = document.createElement("option");
-          o.value = optVal;
-          o.textContent = optVal;
-          if (String(curVal) === optVal) o.selected = true;
-          sel.appendChild(o);
-        }
-        row.appendChild(sel);
-      } else if (isColorLabel && enums.label_colors) {
-        const sel = document.createElement("select");
-        sel.className = "mf-input";
-        for (const c of enums.label_colors) {
-          const o = document.createElement("option");
-          o.value = c;
-          o.textContent = c;
-          if (String(curVal) === c) o.selected = true;
-          sel.appendChild(o);
-        }
-        row.appendChild(sel);
-      } else if (isAlign && enums.alignments) {
-        const sel = document.createElement("select");
-        sel.className = "mf-input";
-        for (const a of ["left", "center", "right"]) {
-          const o = document.createElement("option");
-          o.value = a;
-          o.textContent = a;
-          if (String(curVal) === a) o.selected = true;
-          sel.appendChild(o);
-        }
-        row.appendChild(sel);
-      } else if (isFileField) {
-        const box = document.createElement("div");
-        box.className = "input-with-btn";
-        const inp = document.createElement("input");
-        inp.type = "text";
-        inp.className = "mf-input";
-        inp.value = curVal === null || curVal === undefined ? "" : String(curVal);
-        const btn = document.createElement("button");
-        btn.className = "vsc-btn sm";
-        btn.textContent = "浏览...";
-        btn.onclick = async () => {
-          const kind = vkey === "fontfile" ? "font" : (mtype === "Audio" || mtype === "BGM" ? "audio" : "image");
-          const picked = await pickLocalFiles(kind, false);
-          if (picked && picked.length) {
-            inp.value = toProjectRelativeRef(picked[0]);
-          }
-        };
-        box.appendChild(inp);
-        box.appendChild(btn);
-        row.appendChild(box);
-      } else {
-        const inp = document.createElement("input");
-        inp.type = (f.vtype === "int" || f.vtype === "float") && !Array.isArray(curVal) ? "number" : "text";
-        if (f.vtype === "float") inp.step = "0.05";
-        inp.className = "mf-input";
-        if (Array.isArray(curVal)) {
-          inp.value = JSON.stringify(curVal);
-          inp.dataset.isArray = "1";
-        } else if (curVal === null || curVal === undefined) {
-          inp.value = "";
-        } else {
-          inp.value = String(curVal);
-        }
-        if (vkey === "pos" && posNames.length) {
-          inp.title = `可填 [x,y] 或已有位置名: ${posNames.join(", ")}`;
-        }
-        row.appendChild(inp);
-      }
-
-      if (f.tooltip) {
-        const tip = document.createElement("div");
-        tip.className = "field-tip";
-        tip.textContent = f.tooltip.split("\n")[0];
-        row.appendChild(tip);
-      }
-      secDiv.appendChild(row);
+      hasVisibleField = true;
+      secDiv.appendChild(buildMediaFieldRow(f, sec[f.valuekey], mtype));
     }
-    body.appendChild(secDiv);
+    if (hasVisibleField) body.appendChild(secDiv);
   }
+}
+
+function parseFieldRowValue(row) {
+  const vkey = row.dataset.vkey;
+  const vtype = row.dataset.vtype;
+  const wkind = row.dataset.wkind;
+  const isBool = row.dataset.isBool === "1";
+  const inp = row.querySelector(".mf-input");
+  if (!inp) return undefined;
+  if (inp.type === "checkbox") return inp.checked;
+
+  const raw = inp.value.trim();
+  if (isBool) return raw === "true" || raw === "True";
+  if (wkind === "media_ref") {
+    if (raw === "" || raw === "None") return null;
+    return raw;
+  }
+  if (raw === "" || raw === "None") {
+    if (["filepath", "eyepath", "mouthpath", "Header_Text", "sub_Anime", "sub_icon"].includes(vkey)) return null;
+    return raw === "None" ? null : "";
+  }
+  if (raw.startsWith("[") && raw.endsWith("]")) {
+    try { return JSON.parse(raw); } catch (_) { return raw; }
+  }
+  if (raw.startsWith("(") && raw.endsWith(")")) {
+    const parts = raw.slice(1, -1).split(",").map((x) => Number(x.trim()));
+    if (parts.every((n) => !Number.isNaN(n))) return parts;
+    return raw;
+  }
+  if (vtype === "int") {
+    const n = parseInt(raw, 10);
+    return Number.isNaN(n) ? raw : n;
+  }
+  if (vtype === "float") {
+    const n = parseFloat(raw);
+    return Number.isNaN(n) ? raw : n;
+  }
+  return raw;
+}
+
+function collectMediaFormData(orig) {
+  const nextData = JSON.parse(JSON.stringify(orig));
+  const repeatBuckets = {};
+  document.querySelectorAll("#media-form-body .form-row").forEach((row) => {
+    const vkey = row.dataset.vkey;
+    const val = parseFieldRowValue(row);
+    if (row.dataset.repeatIdx !== undefined) {
+      if (!repeatBuckets[vkey]) repeatBuckets[vkey] = [];
+      repeatBuckets[vkey].push(val);
+    } else {
+      nextData[vkey] = val;
+    }
+  });
+  for (const [k, arr] of Object.entries(repeatBuckets)) {
+    nextData[k] = arr;
+  }
+  return nextData;
 }
 
 function toProjectRelativeRef(absPath) {
@@ -847,35 +1206,7 @@ async function saveCurrentMedia() {
       return toast(`JSON 格式错误: ${e.message}`, "err");
     }
   } else {
-    nextData = { ...orig };
-    document.querySelectorAll("#media-form-body .form-row").forEach((row) => {
-      const vkey = row.dataset.vkey;
-      const vtype = row.dataset.vtype;
-      const inp = row.querySelector(".mf-input");
-      if (!inp) return;
-      if (inp.type === "checkbox") {
-        nextData[vkey] = inp.checked;
-      } else {
-        const raw = inp.value.trim();
-        if (raw === "" || raw === "None") {
-          nextData[vkey] = (vkey === "filepath") ? null : (raw === "None" ? "None" : "");
-        } else if (raw.startsWith("[") && raw.endsWith("]")) {
-          try { nextData[vkey] = JSON.parse(raw); } catch (_) { nextData[vkey] = raw; }
-        } else if (raw.startsWith("(") && raw.endsWith(")")) {
-          const parts = raw.slice(1, -1).split(",").map((x) => Number(x.trim()));
-          if (parts.every((n) => !Number.isNaN(n))) nextData[vkey] = parts;
-          else nextData[vkey] = raw;
-        } else if (vtype === "int") {
-          const n = parseInt(raw, 10);
-          nextData[vkey] = Number.isNaN(n) ? raw : n;
-        } else if (vtype === "float") {
-          const n = parseFloat(raw);
-          nextData[vkey] = Number.isNaN(n) ? raw : n;
-        } else {
-          nextData[vkey] = raw;
-        }
-      }
-    });
+    nextData = collectMediaFormData(orig);
   }
 
   try {
@@ -964,7 +1295,7 @@ function renderCharView(charName) {
 
 function renderCharForm(charName, sub, sec) {
   const body = $("char-form-body");
-  const animes = ["NA", ...getAvailableMediaNames(["Animation", "GroupedAnimation", "BuiltInAnimation"])];
+  const animes = ["NA", ...getAvailableMediaNames(["Animation", "Sprite", "GroupedAnimation", "BuiltInAnimation"])];
   const bubbles = ["NA", ...getAvailableMediaNames(["Bubble", "Balloon", "DynamicBubble", "ChatWindow"])];
   const vParsed = parseVoiceStr(sec.Voice);
   const speed = (1.0 + (Number(sec.SpeechRate || 0) / 500)).toFixed(2);
@@ -1615,28 +1946,6 @@ function bindMediaEvents() {
       refreshMediaPreview(state.mediaSelectedKey, state.project.mediadef[state.mediaSelectedKey]);
     }
   };
-  $("btn-media-add").onclick = async () => {
-    const tab = getActiveTab();
-    if (!tab || tab.kind !== "media") return;
-    const mtype = $("media-new-type").value;
-    const mname = prompt(`请输入新建 ${mtype} 媒体的名称：`);
-    if (!mname || !mname.trim()) return;
-    const catInfo = state.schema.categories[tab.key];
-    const defData = JSON.parse(JSON.stringify((catInfo.defaults && catInfo.defaults[mtype]) || { type: mtype }));
-    try {
-      await api("/api/project/media/upsert", {
-        method: "POST",
-        body: { project_path: state.projectPath, media_name: mname.trim(), data: defData },
-      });
-      state.project.mediadef[mname.trim()] = defData;
-      state.mediaSelectedKey = mname.trim();
-      renderExplorerTrees();
-      renderMediaView(tab.key);
-      toast(`已新增媒体「${mname.trim()}」`, "ok");
-    } catch (e) {
-      toast(`新增失败: ${e.message}`, "err");
-    }
-  };
   $("btn-media-rename").onclick = async () => {
     const tab = getActiveTab();
     if (!tab || tab.kind !== "media" || !state.mediaSelectedKey) return;
@@ -1658,11 +1967,11 @@ function bindMediaEvents() {
     const tab = getActiveTab();
     if (!tab || tab.kind !== "media") return;
     if (tab.key === "Pos") {
-      return toast("位置类对象无需外部文件，请直接点击右上角「+」新建", "info");
+      return toast("位置类对象无需外部文件，请直接点击左下角新增按钮", "info");
     }
     const kindMap = { Text: "font", Bubble: "image", Animation: "image", Background: "image", Audio: "audio" };
-    const mtype = $("media-new-type").value;
-    await actionImportFiles(kindMap[tab.key] || "media", mtype);
+    const defaultTypeMap = { Text: "Text", Bubble: "Bubble", Animation: "Animation", Background: "Background", Audio: "Audio" };
+    await actionImportFiles(kindMap[tab.key] || "media", defaultTypeMap[tab.key] || null);
   };
   $("btn-media-delete").onclick = async () => {
     const tab = getActiveTab();

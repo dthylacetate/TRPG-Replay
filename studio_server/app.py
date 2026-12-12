@@ -46,6 +46,12 @@ from studio_server.agent_runner import (  # noqa: E402
     run_agent_chat,
     save_agent_config,
 )
+from studio_server.manual_data import (  # noqa: E402
+    COMMAND_CATEGORIES,
+    OFFICIAL_MANUAL_URL,
+    OPERATION_GUIDES,
+    RGL_COMMANDS,
+)
 
 # Import original replay_app core modules for full parity
 from core.ProjConfig import Config as RplConfig, preference as rpl_preference  # noqa: E402
@@ -776,6 +782,18 @@ def api_get_schema() -> Dict[str, Any]:
             "charactor_columns": _clean_enum_options(charactor_columns),
             "true_false": _clean_enum_options(True_False),
         },
+    }
+
+
+@app.get("/api/manual")
+def api_get_manual() -> Dict[str, Any]:
+    """Return built-in operation guides and verified RGL command reference."""
+    return {
+        "ok": True,
+        "official_url": OFFICIAL_MANUAL_URL,
+        "categories": COMMAND_CATEGORIES,
+        "guides": OPERATION_GUIDES,
+        "commands": RGL_COMMANDS,
     }
 
 

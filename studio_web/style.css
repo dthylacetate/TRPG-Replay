@@ -743,3 +743,209 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   color: var(--text-muted);
   cursor: help;
 }
+
+/* ================= Built-in Manual & RGL Command Reference ================= */
+.manual-toolbar {
+  gap: 10px;
+}
+.manual-search-input {
+  max-width: 300px;
+  height: 24px !important;
+  padding: 2px 8px !important;
+  font-size: 12px !important;
+}
+.manual-cats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background: #1a1a1a;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.manual-cat-pill {
+  padding: 3px 10px;
+  font-size: 11.5px;
+  background: #252526;
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  color: var(--text-main);
+  cursor: pointer;
+}
+.manual-cat-pill:hover {
+  background: #2f2f31;
+}
+.manual-cat-pill.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.manual-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 18px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cmd-card, .guide-card {
+  background: #1f1f20;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 12px 14px;
+}
+.cmd-card-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.cmd-card-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cmd-cat-badge {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  background: #252526;
+  border: 1px solid var(--border-strong);
+  color: var(--teal);
+  font-weight: 400;
+}
+.cmd-card-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.cmd-summary {
+  font-size: 12.5px;
+  color: var(--text-bright);
+  margin-bottom: 8px;
+}
+.cmd-code-block {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: #141414;
+  border: 1px solid #303030;
+  border-left: 3px solid var(--accent);
+  padding: 7px 10px;
+  color: #dcdcaa;
+  white-space: pre-wrap;
+  word-break: break-all;
+  margin-bottom: 8px;
+}
+.cmd-code-block.example {
+  border-left-color: #4ec9b0;
+  color: #ce9178;
+}
+.cmd-code-lbl {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  margin-bottom: 3px;
+  letter-spacing: 0.4px;
+}
+.cmd-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  margin-bottom: 8px;
+}
+.cmd-params {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.cmd-params td {
+  padding: 4px 8px;
+  border-top: 1px solid #2a2a2a;
+  vertical-align: top;
+}
+.cmd-params td:first-child {
+  width: 185px;
+  font-family: var(--font-mono);
+  color: #9cdcfe;
+  white-space: nowrap;
+}
+.guide-card h3 {
+  font-size: 14px;
+  color: #fff;
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.guide-sec {
+  margin-top: 10px;
+}
+.guide-sec h4 {
+  font-size: 12.5px;
+  color: #9cdcfe;
+  margin-bottom: 5px;
+}
+.guide-sec ul {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--text-main);
+  line-height: 1.55;
+}
+
+/* Sidebar Quick Command Cheatsheet */
+.side-cmd-list {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.side-cmd-item {
+  background: #1f1f20;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 7px 8px;
+}
+.side-cmd-item:hover {
+  border-color: #444;
+}
+.side-cmd-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.side-cmd-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-bright);
+}
+.side-cmd-syn {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #dcdcaa;
+  background: #141414;
+  padding: 4px 6px;
+  border-radius: 2px;
+  word-break: break-all;
+  margin-bottom: 4px;
+}
+.side-cmd-ex {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #ce9178;
+  word-break: break-all;
+  margin-bottom: 5px;
+}
+.side-cmd-btns {
+  display: flex;
+  gap: 5px;
+}

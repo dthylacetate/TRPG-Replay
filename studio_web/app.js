@@ -27,6 +27,11 @@ const state = {
   // Templates state
   templates: [],
   selectedTemplateId: null,
+  // Manual & RGL Command Reference state
+  manual: null,
+  manualMode: "commands", // 'commands' | 'guides'
+  manualCat: "all",
+  manualQuery: "",
   // Agent state
   chatMessages: [],
   agentConfig: {},
@@ -92,27 +97,31 @@ async function boot() {
   bindMediaEvents();
   bindCharEvents();
   bindSettingsEvents();
+  bindManualEvents();
   bindVoiceDesignModal();
   bindNewProjectModal();
   bindTemplatesModal();
   bindCopilotEvents();
 
   try {
-    const [schemaRes, prefRes, voicesRes, projRes, agentRes] = await Promise.all([
+    const [schemaRes, prefRes, voicesRes, projRes, agentRes, manualRes] = await Promise.all([
       api("/api/schema"),
       api("/api/preferences"),
       api("/api/voices"),
       api("/api/projects"),
       api("/api/agent/config"),
+      api("/api/manual"),
     ]);
     state.schema = schemaRes;
     state.preferences = prefRes.values || {};
     state.voices = voicesRes.voices || [];
     state.projects = projRes.projects || [];
     state.agentConfig = agentRes.config || {};
+    state.manual = manualRes;
 
     renderProjectSelector();
     renderVoiceSidebar();
+    renderManualSidebar();
     updateAgentHint();
     checkTtsStatus();
 
@@ -355,6 +364,9 @@ function renderActiveView() {
   } else if (tab.kind === "settings") {
     $("view-settings").classList.add("active");
     renderSettingsView();
+  } else if (tab.kind === "manual") {
+    $("view-manual").classList.add("active");
+    renderManualView();
   }
 }
 
@@ -1676,6 +1688,9 @@ function dispatchAction(act) {
     case "export-scripts": actionExportFiles(); break;
     case "open-project-settings": openSettingsTab("project"); break;
     case "open-settings": openSettingsTab("project"); break;
+    case "open-manual-guides": openManualTab("guides"); break;
+    case "open-manual-commands": openManualTab("commands"); break;
+    case "open-manual-sidebar": switchSidebar("manual"); break;
     case "open-log-parser": switchSidebar("logparser"); break;
     case "synth-all": synthesizeCurrentScript(); break;
     case "audit-audio": auditCurrentScript(); break;
@@ -1727,6 +1742,9 @@ function bindGlobalShortcuts() {
     } else if ((e.ctrlKey || e.metaKey) && e.key === ",") {
       e.preventDefault();
       openSettingsTab("project");
+    } else if (e.key === "F1") {
+      e.preventDefault();
+      openManualTab("commands");
     }
   });
 }
@@ -2074,6 +2092,259 @@ function bindSettingsEvents() {
     };
   });
   $("btn-settings-save").onclick = saveCurrentSettings;
+}
+
+// =========================================================================
+// View 5: Built-in Operation Manual & RGL Command Reference
+// =========================================================================
+
+function openManualTab(mode = "commands") {
+  state.manualMode = mode;
+  openTab({ id: "manual:all", kind: "manual", title: "操作手册与 RGL 指令集", key: "all" });
+}
+
+function copyTextToClipboard(text, okMsg = "已复制到剪贴板") {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast(okMsg, "ok")).catch(() => {
+      fallbackCopy(text, okMsg);
+    });
+  } else {
+    fallbackCopy(text, okMsg);
+  }
+}
+
+function fallbackCopy(text, okMsg) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand("copy");
+    toast(okMsg, "ok");
+  } catch (e) {
+    toast("复制失败", "err");
+  }
+  ta.remove();
+}
+
+function insertSnippetIntoScript(snippet) {
+  // Find active or most recently opened script tab
+  let scriptTab = getActiveTab();
+  if (!scriptTab || scriptTab.kind !== "script") {
+    scriptTab = [...state.tabs].reverse().find((t) => t.kind === "script") || null;
+  }
+  if (!scriptTab && state.project && state.project.scripts) {
+    const names = Object.keys(state.project.scripts);
+    if (names.length) {
+      openTab({ id: `script:${names[0]}`, kind: "script", title: `剧本-${names[0]}`, key: names[0] });
+      scriptTab = getActiveTab();
+    }
+  }
+  if (!scriptTab) {
+    copyTextToClipboard(snippet, "当前未打开剧本，已自动复制指令片段");
+    return;
+  }
+  state.activeTabId = scriptTab.id;
+  state.scriptMode = "code";
+  renderTabs();
+  renderActiveView();
+
+  const ed = $("rgl-editor");
+  if (!ed) return;
+  const start = ed.selectionStart ?? ed.value.length;
+  const end = ed.selectionEnd ?? ed.value.length;
+  const prefix = start > 0 && ed.value[start - 1] !== "\n" ? "\n" : "";
+  const toInsert = prefix + snippet + "\n";
+  ed.value = ed.value.slice(0, start) + toInsert + ed.value.slice(end);
+  const nextPos = start + toInsert.length;
+  ed.selectionStart = ed.selectionEnd = nextPos;
+  ed.focus();
+  updateCodeGutter();
+  toast(`已插入到剧本「${scriptTab.key}」（按 Ctrl+S 保存）`, "ok");
+}
+
+function filterManualCommands(query, cat = "all") {
+  const cmds = (state.manual && state.manual.commands) || [];
+  const q = (query || "").trim().toLowerCase();
+  return cmds.filter((c) => {
+    if (cat !== "all" && c.category !== cat) return false;
+    if (!q) return true;
+    const hay = [
+      c.name,
+      c.syntax,
+      c.summary,
+      c.description,
+      c.example,
+      ...(c.params || []).map((p) => `${p.name} ${p.desc}`),
+    ].join(" ").toLowerCase();
+    return hay.includes(q);
+  });
+}
+
+function renderManualSidebar() {
+  const listEl = $("side-cmd-list");
+  if (!listEl || !state.manual) return;
+  const q = ($("side-manual-search") && $("side-manual-search").value) || "";
+  const cmds = filterManualCommands(q, "all");
+  listEl.innerHTML = "";
+  if (!cmds.length) {
+    listEl.innerHTML = `<div class="muted small" style="padding:10px 4px">没有匹配的 RGL 指令</div>`;
+    return;
+  }
+  for (const c of cmds) {
+    const div = document.createElement("div");
+    div.className = "side-cmd-item";
+    div.innerHTML = `
+      <div class="side-cmd-top">
+        <span class="side-cmd-name">${esc(c.name)}</span>
+      </div>
+      <div class="side-cmd-syn">${esc(c.syntax)}</div>
+      <div class="side-cmd-ex">例: ${esc(c.example.split("\n")[0])}</div>
+      <div class="side-cmd-btns">
+        <button class="vsc-btn sm btn-sc-insert">插入剧本</button>
+        <button class="vsc-btn sm btn-sc-copy">复制示例</button>
+        <button class="vsc-btn sm btn-sc-detail">详情</button>
+      </div>
+    `;
+    div.querySelector(".btn-sc-insert").onclick = () => insertSnippetIntoScript(c.insert_snippet || c.example);
+    div.querySelector(".btn-sc-copy").onclick = () => copyTextToClipboard(c.example, `已复制「${c.name}」示例`);
+    div.querySelector(".btn-sc-detail").onclick = () => {
+      state.manualQuery = c.name;
+      state.manualCat = "all";
+      openManualTab("commands");
+      if ($("manual-search")) $("manual-search").value = c.name;
+    };
+    listEl.appendChild(div);
+  }
+}
+
+function renderManualView() {
+  if (!state.manual) return;
+  document.querySelectorAll("[data-manual-mode]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.manualMode === state.manualMode);
+  });
+  if ($("manual-official-link") && state.manual.official_url) {
+    $("manual-official-link").href = state.manual.official_url;
+  }
+  if ($("manual-search") && $("manual-search").value !== state.manualQuery) {
+    $("manual-search").value = state.manualQuery;
+  }
+
+  const catsBar = $("manual-cats");
+  const body = $("manual-body");
+  body.innerHTML = "";
+
+  if (state.manualMode === "guides") {
+    catsBar.style.display = "none";
+    const guides = state.manual.guides || [];
+    const q = (state.manualQuery || "").trim().toLowerCase();
+    const matched = guides.filter((g) => {
+      if (!q) return true;
+      const hay = [
+        g.title, g.tag, g.summary,
+        ...(g.sections || []).flatMap((s) => [s.heading, ...(s.bullets || [])]),
+      ].join(" ").toLowerCase();
+      return hay.includes(q);
+    });
+    $("manual-count-label").textContent = `${matched.length} 篇指南`;
+    if (!matched.length) {
+      body.innerHTML = `<div class="canvas-placeholder">没有匹配的操作指南，请清空搜索关键词重试。</div>`;
+      return;
+    }
+    for (const g of matched) {
+      const card = document.createElement("div");
+      card.className = "guide-card";
+      const secsHtml = (g.sections || []).map((s) => `
+        <div class="guide-sec">
+          <h4>${esc(s.heading)}</h4>
+          <ul>${(s.bullets || []).map((b) => `<li>${esc(b)}</li>`).join("")}</ul>
+        </div>
+      `).join("");
+      card.innerHTML = `
+        <h3><span>${esc(g.title)}</span><span class="cmd-cat-badge">${esc(g.tag || "")}</span></h3>
+        <div class="cmd-summary">${esc(g.summary)}</div>
+        ${secsHtml}
+      `;
+      body.appendChild(card);
+    }
+    return;
+  }
+
+  // Commands Reference mode
+  catsBar.style.display = "flex";
+  catsBar.innerHTML = "";
+  const catLabelMap = {};
+  for (const cat of state.manual.categories || []) {
+    catLabelMap[cat.id] = cat.label;
+    const pill = document.createElement("button");
+    pill.className = `manual-cat-pill ${cat.id === state.manualCat ? "active" : ""}`;
+    pill.textContent = cat.label;
+    pill.onclick = () => {
+      state.manualCat = cat.id;
+      renderManualView();
+    };
+    catsBar.appendChild(pill);
+  }
+
+  const cmds = filterManualCommands(state.manualQuery, state.manualCat);
+  $("manual-count-label").textContent = `${cmds.length} 条指令`;
+  if (!cmds.length) {
+    body.innerHTML = `<div class="canvas-placeholder">没有匹配的 RGL 指令，请切换分类或清空搜索词。</div>`;
+    return;
+  }
+
+  for (const c of cmds) {
+    const card = document.createElement("div");
+    card.className = "cmd-card";
+    const paramsHtml = (c.params && c.params.length)
+      ? `<table class="cmd-params">${c.params.map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.desc)}</td></tr>`).join("")}</table>`
+      : "";
+    card.innerHTML = `
+      <div class="cmd-card-hdr">
+        <div class="cmd-card-title">
+          <span>${esc(c.name)}</span>
+          <span class="cmd-cat-badge">${esc(catLabelMap[c.category] || c.category)}</span>
+        </div>
+        <div class="cmd-card-actions">
+          <button class="vsc-btn sm btn-cmd-copy">复制示例</button>
+          <button class="vsc-btn sm primary btn-cmd-insert">插入当前剧本</button>
+        </div>
+      </div>
+      <div class="cmd-summary">${esc(c.summary)}</div>
+      <div class="cmd-code-lbl">语法格式</div>
+      <div class="cmd-code-block">${esc(c.syntax)}</div>
+      <div class="cmd-desc">${esc(c.description)}</div>
+      ${paramsHtml}
+      <div class="cmd-code-lbl">使用示例</div>
+      <div class="cmd-code-block example">${esc(c.example)}</div>
+    `;
+    card.querySelector(".btn-cmd-copy").onclick = () => copyTextToClipboard(c.example, `已复制「${c.name}」示例`);
+    card.querySelector(".btn-cmd-insert").onclick = () => insertSnippetIntoScript(c.insert_snippet || c.example);
+    body.appendChild(card);
+  }
+}
+
+function bindManualEvents() {
+  document.querySelectorAll("[data-manual-mode]").forEach((btn) => {
+    btn.onclick = () => {
+      state.manualMode = btn.dataset.manualMode;
+      renderManualView();
+    };
+  });
+  if ($("manual-search")) {
+    $("manual-search").oninput = (e) => {
+      state.manualQuery = e.target.value;
+      renderManualView();
+    };
+  }
+  if ($("side-manual-search")) {
+    $("side-manual-search").oninput = () => renderManualSidebar();
+  }
+  if ($("btn-side-open-manual")) {
+    $("btn-side-open-manual").onclick = () => openManualTab("commands");
+  }
 }
 
 function bindVoiceDesignModal() {

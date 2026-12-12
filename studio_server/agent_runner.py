@@ -54,6 +54,7 @@ def _load_director_prompt() -> str:
         "你是 TRPG-Replay Studio 内置的 AI 跑团导演助手。你可以直接调用工具操作用户当前打开的 .rgpj 工程。\n"
         "请用简洁、清晰的中文回复用户，修改剧本或音频后简要总结改动内容。\n"
     )
+    extra = ""
     if SKILL_PATH.is_file():
         try:
             text = SKILL_PATH.read_text(encoding="utf-8")
@@ -62,10 +63,15 @@ def _load_director_prompt() -> str:
                 parts = text.split("---", 2)
                 if len(parts) == 3:
                     text = parts[2].strip()
-            return base + "\n" + text
+            extra = "\n" + text
         except Exception:
             pass
-    return base
+    try:
+        from studio_server.manual_data import build_agent_rgl_cheatsheet
+        extra += "\n\n" + build_agent_rgl_cheatsheet()
+    except Exception:
+        pass
+    return base + extra
 
 
 def build_tool_registry(mcp_mod) -> tuple[List[Dict[str, Any]], Dict[str, Callable[..., Any]]]:

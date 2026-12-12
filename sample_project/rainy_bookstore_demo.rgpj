@@ -1,0 +1,1397 @@
+{
+    "config": {
+        "Name": "雨夜旧书店 · 全功能测试工程",
+        "Cover": "@/cover.jpg",
+        "Width": 1920,
+        "Height": 1080,
+        "frame_rate": 30,
+        "Zorder": [
+            "BG2",
+            "BG1",
+            "Am3",
+            "Am2",
+            "Am1",
+            "AmS",
+            "Bb",
+            "BbS"
+        ]
+    },
+    "mediadef": {
+        "0": {
+            "type": "comment",
+            "content": " Pos"
+        },
+        "张安翔立绘位置": {
+            "type": "Pos",
+            "pos": [
+                1336,
+                480
+            ]
+        },
+        "KP立绘位置": {
+            "type": "FreePos",
+            "pos": [
+                0,
+                480
+            ]
+        },
+        "位置网格": {
+            "type": "PosGrid",
+            "pos": [
+                400,
+                100
+            ],
+            "end": [
+                1500,
+                1000
+            ],
+            "x_step": 11,
+            "y_step": 9
+        },
+        "4": {
+            "type": "blank"
+        },
+        "5": {
+            "type": "comment",
+            "content": " Text"
+        },
+        "气泡主文本": {
+            "type": "Text",
+            "fontfile": "./assets/SourceHanSansCN-Regular.otf",
+            "fontsize": 40,
+            "color": [
+                60,
+                60,
+                60,
+                255
+            ],
+            "line_limit": 30,
+            "label_color": "Lavender"
+        },
+        "气泡富文本": {
+            "type": "RichText",
+            "fontfile": "./assets/SourceHanSansCN-Regular.otf",
+            "fontsize": 40,
+            "color": [
+                60,
+                60,
+                60,
+                255
+            ],
+            "line_limit": 30,
+            "label_color": "Lavender"
+        },
+        "大文本": {
+            "type": "Text",
+            "fontfile": "./assets/SourceHanSerifSC-Heavy.otf",
+            "fontsize": 100,
+            "color": [
+                255,
+                255,
+                255,
+                255
+            ],
+            "line_limit": 15,
+            "label_color": "Lavender"
+        },
+        "血条字体": {
+            "type": "Text",
+            "fontfile": "@/media/consola.ttf",
+            "fontsize": 40,
+            "color": [
+                255,
+                87,
+                87,
+                255
+            ],
+            "line_limit": 20,
+            "label_color": "Lavender"
+        },
+        "聊天窗主文本": {
+            "type": "Text",
+            "fontfile": "./assets/SourceHanSansCN-Regular.otf",
+            "fontsize": 40,
+            "color": [
+                60,
+                60,
+                60,
+                255
+            ],
+            "line_limit": 20,
+            "label_color": "Lavender"
+        },
+        "气泡头文本": {
+            "type": "StrokeText",
+            "fontfile": "./assets/SourceHanSerifSC-Heavy.otf",
+            "fontsize": 40,
+            "color": [
+                255,
+                255,
+                255,
+                255
+            ],
+            "line_limit": 10,
+            "edge_color": [
+                60,
+                60,
+                60,
+                255
+            ],
+            "edge_width": 2,
+            "projection": "SE",
+            "label_color": "Lavender"
+        },
+        "12": {
+            "type": "blank"
+        },
+        "13": {
+            "type": "comment",
+            "content": " Animation"
+        },
+        "张安翔": {
+            "type": "Animation",
+            "filepath": "@/media/am1.png",
+            "pos": "$张安翔立绘位置",
+            "tick": 1,
+            "loop": true,
+            "label_color": "Purple"
+        },
+        "果汁": {
+            "type": "Animation",
+            "filepath": "@/media/am3.png",
+            "pos": "$KP立绘位置",
+            "tick": 1,
+            "loop": true,
+            "label_color": "Forest"
+        },
+        "伊可": {
+            "type": "Animation",
+            "filepath": "@/media/正作伊可.png",
+            "pos": [
+                1375,
+                481
+            ],
+            "tick": 1,
+            "loop": true,
+            "label_color": "Magenta"
+        },
+        "果汁_聊天窗位置": {
+            "type": "Animation",
+            "filepath": "@/media/am3.png",
+            "pos": [
+                1375,
+                481
+            ],
+            "tick": 1,
+            "loop": true,
+            "label_color": "Forest"
+        },
+        "伊可头像": {
+            "type": "Animation",
+            "filepath": "@/media/E.png",
+            "pos": [
+                12,
+                12
+            ],
+            "tick": 1,
+            "loop": true,
+            "label_color": "Magenta"
+        },
+        "KP头像": {
+            "type": "Animation",
+            "filepath": "@/media/K.png",
+            "pos": "$KP立绘位置",
+            "tick": 1,
+            "loop": true,
+            "label_color": "Forest"
+        },
+        "面露难色": {
+            "type": "Animation",
+            "filepath": "@/media/am2.png",
+            "pos": "$张安翔立绘位置",
+            "tick": 1,
+            "loop": true,
+            "label_color": "Purple"
+        },
+        "回放标记": {
+            "type": "Animation",
+            "filepath": "@/media/回放标记.apng",
+            "scale": 2,
+            "pos": [
+                700,
+                100
+            ],
+            "tick": 1,
+            "loop": true,
+            "label_color": "Lavender"
+        },
+        "22": {
+            "type": "blank"
+        },
+        "23": {
+            "type": "comment",
+            "content": " Bubble"
+        },
+        "全屏大字": {
+            "type": "Bubble",
+            "filepath": "None",
+            "Main_Text": "$大文本",
+            "Header_Text": null,
+            "pos": [
+                0,
+                0
+            ],
+            "mt_pos": [
+                230,
+                400
+            ],
+            "ht_pos": [
+                0,
+                0
+            ],
+            "ht_target": "Name",
+            "align": "center",
+            "line_distance": 1.2,
+            "label_color": "Lavender"
+        },
+        "气泡左": {
+            "type": "Bubble",
+            "filepath": "@/media/bubble.png",
+            "Main_Text": "$气泡主文本",
+            "Header_Text": "$气泡头文本",
+            "pos": [
+                70,
+                700
+            ],
+            "mt_pos": [
+                50,
+                110
+            ],
+            "ht_pos": [
+                200,
+                10
+            ],
+            "ht_target": "Name",
+            "align": "left",
+            "line_distance": 1.3,
+            "label_color": "Caribbean"
+        },
+        "气泡右": {
+            "type": "Bubble",
+            "filepath": "@/media/bubble.png",
+            "Main_Text": "$气泡主文本",
+            "Header_Text": "$气泡头文本",
+            "pos": [
+                550,
+                700
+            ],
+            "mt_pos": [
+                50,
+                110
+            ],
+            "ht_pos": [
+                200,
+                10
+            ],
+            "ht_target": "Name",
+            "align": "left",
+            "line_distance": 1.3,
+            "label_color": "Caribbean"
+        },
+        "气球左": {
+            "type": "Balloon",
+            "filepath": "@/media/balloon.png",
+            "Main_Text": "$气泡主文本",
+            "Header_Text": [
+                "$气泡头文本",
+                "$血条字体"
+            ],
+            "pos": [
+                70,
+                700
+            ],
+            "mt_pos": [
+                50,
+                110
+            ],
+            "ht_pos": [
+                [
+                    200,
+                    10
+                ],
+                [
+                    966,
+                    28
+                ]
+            ],
+            "ht_target": [
+                "Header",
+                "HitPoint"
+            ],
+            "align": "left",
+            "line_distance": 1.3,
+            "label_color": "Caribbean"
+        },
+        "自适应白": {
+            "type": "DynamicBubble",
+            "filepath": "@/media/dynamic2.png",
+            "Main_Text": "$聊天窗主文本",
+            "Header_Text": "$气泡头文本",
+            "pos": [
+                100,
+                600
+            ],
+            "mt_pos": [
+                50,
+                93
+            ],
+            "mt_end": [
+                86,
+                129
+            ],
+            "ht_pos": [
+                50,
+                0
+            ],
+            "ht_target": "Name",
+            "fill_mode": "stretch",
+            "line_distance": 1.3,
+            "label_color": "Cerulean"
+        },
+        "自适应蓝": {
+            "type": "DynamicBubble",
+            "filepath": "@/media/dynamic1.png",
+            "fit_axis": "free",
+            "Main_Text": "$聊天窗主文本",
+            "Header_Text": null,
+            "pos": [
+                160,
+                0
+            ],
+            "mt_pos": [
+                50,
+                50
+            ],
+            "mt_end": [
+                86,
+                86
+            ],
+            "ht_pos": [
+                50,
+                0
+            ],
+            "ht_target": "Name",
+            "fill_mode": "stretch",
+            "line_distance": 1.3,
+            "label_color": "Cerulean"
+        },
+        "聊天窗": {
+            "type": "ChatWindow",
+            "filepath": "@/media/chat.png",
+            "sub_key": [
+                "伊可",
+                "KP"
+            ],
+            "sub_Bubble": [
+                "$自适应蓝",
+                "$自适应白"
+            ],
+            "sub_Anime": [
+                "$伊可头像",
+                "$KP头像"
+            ],
+            "sub_align": [
+                "right",
+                "left"
+            ],
+            "pos": [
+                0,
+                240
+            ],
+            "sub_pos": [
+                188,
+                185
+            ],
+            "sub_end": [
+                1240,
+                800
+            ],
+            "am_left": 35,
+            "am_right": 1398,
+            "sub_distance": 0,
+            "label_color": "Rose"
+        },
+        "富气泡": {
+            "type": "Bubble",
+            "filepath": "@/media/bubble.png",
+            "Main_Text": "$气泡富文本",
+            "Header_Text": "$气泡头文本",
+            "pos": [
+                550,
+                700
+            ],
+            "mt_pos": [
+                50,
+                110
+            ],
+            "ht_pos": [
+                200,
+                10
+            ],
+            "ht_target": "Name",
+            "align": "left",
+            "line_distance": 1.3,
+            "label_color": "Caribbean"
+        },
+        "32": {
+            "type": "blank"
+        },
+        "33": {
+            "type": "comment",
+            "content": " Background"
+        },
+        "背景1": {
+            "type": "Background",
+            "filepath": "@/media/bg1.jpg",
+            "pos": [
+                0,
+                0
+            ],
+            "label_color": "Iris"
+        },
+        "背景2": {
+            "type": "Background",
+            "filepath": "@/media/bg2.jpg",
+            "pos": [
+                0,
+                0
+            ],
+            "label_color": "Violet"
+        },
+        "36": {
+            "type": "blank"
+        },
+        "37": {
+            "type": "comment",
+            "content": " Sound"
+        },
+        "音效": {
+            "type": "Audio",
+            "filepath": "@/media/SE1.wav",
+            "label_color": "Lavender"
+        },
+        "背景音乐": {
+            "type": "BGM",
+            "filepath": "@/media/BGM.ogg",
+            "volume": 10,
+            "loop": true,
+            "label_color": "Lavender"
+        },
+        "40": {
+            "type": "blank"
+        },
+        "书店门外雨夜": {
+            "type": "Background",
+            "filepath": "@/media/bg_bookstore_rain.jpg",
+            "scale": 1.0,
+            "pos": [
+                0,
+                0
+            ],
+            "label_color": "Blue"
+        },
+        "书店内部柜台": {
+            "type": "Background",
+            "filepath": "@/media/bg_bookstore_inside.jpg",
+            "scale": 1.0,
+            "pos": [
+                0,
+                0
+            ],
+            "label_color": "Violet"
+        },
+        "希亚立绘": {
+            "type": "Animation",
+            "filepath": "@/media/char_kp_xia.png",
+            "scale": 1.0,
+            "pos": [
+                1300,
+                480
+            ],
+            "tick": 1,
+            "loop": true,
+            "label_color": "Violet"
+        },
+        "林晚常态": {
+            "type": "Animation",
+            "filepath": "@/media/char_linwan_normal.png",
+            "scale": 1.0,
+            "pos": [
+                1300,
+                480
+            ],
+            "tick": 1,
+            "loop": true,
+            "label_color": "Caribbean"
+        },
+        "林晚惊恐": {
+            "type": "Animation",
+            "filepath": "@/media/char_linwan_shock.png",
+            "scale": 1.0,
+            "pos": [
+                1300,
+                480
+            ],
+            "tick": 1,
+            "loop": true,
+            "label_color": "Rose"
+        },
+        "沈砚立绘": {
+            "type": "Animation",
+            "filepath": "@/media/char_shenyan_normal.png",
+            "scale": 1.0,
+            "pos": [
+                1300,
+                480
+            ],
+            "tick": 1,
+            "loop": true,
+            "label_color": "Mango"
+        }
+    },
+    "chartab": {
+        "希亚.default": {
+            "Name": "希亚",
+            "Subtype": "default",
+            "Animation": "希亚立绘",
+            "Bubble": "气泡左",
+            "Voice": "Local::qwen3:kp_female",
+            "SpeechRate": 0,
+            "PitchRate": 0,
+            "Header": "NA",
+            "HitPoint": "NA"
+        },
+        "林晚.default": {
+            "Name": "林晚",
+            "Subtype": "default",
+            "Animation": "林晚常态",
+            "Bubble": "气泡左",
+            "Voice": "Local::qwen3:lady_cool",
+            "SpeechRate": 0,
+            "PitchRate": 0,
+            "Header": "NA",
+            "HitPoint": "NA"
+        },
+        "林晚.惊恐": {
+            "Name": "林晚",
+            "Subtype": "惊恐",
+            "Animation": "林晚惊恐",
+            "Bubble": "气泡左",
+            "Voice": "Local::indextts2:lady_cool:panic",
+            "SpeechRate": 20,
+            "PitchRate": 0,
+            "Header": "NA",
+            "HitPoint": "NA"
+        },
+        "沈砚.default": {
+            "Name": "沈砚",
+            "Subtype": "default",
+            "Animation": "沈砚立绘",
+            "Bubble": "气泡左",
+            "Voice": "Local::qwen3:youth_scholar",
+            "SpeechRate": 15,
+            "PitchRate": 0,
+            "Header": "NA",
+            "HitPoint": "NA"
+        },
+        "骰娘.default": {
+            "Name": "骰娘",
+            "Subtype": "default",
+            "Animation": "NA",
+            "Bubble": "气泡左",
+            "Voice": "Local::qwen3:dice_ai",
+            "SpeechRate": 0,
+            "PitchRate": 0,
+            "Header": "NA",
+            "HitPoint": "NA"
+        },
+        "大字.default": {
+            "Name": "大字",
+            "Subtype": "default",
+            "Animation": "NA",
+            "Bubble": "全屏大字",
+            "Voice": "NA",
+            "SpeechRate": 0,
+            "PitchRate": 0,
+            "Header": "Init",
+            "HitPoint": "Init"
+        }
+    },
+    "logfile": {
+        "01_待合成剧本_测试TTS与情绪": {
+            "0": {
+                "type": "comment",
+                "content": " 雨夜旧书店 · 全功能测试剧本（带 {*} 待合成标记，可直接点击语音合成测试双引擎与情绪）"
+            },
+            "1": {
+                "type": "background",
+                "bg_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "object": "书店门外雨夜"
+            },
+            "2": {
+                "type": "music",
+                "value": "背景音乐"
+            },
+            "3": {
+                "type": "wait",
+                "time": 20
+            },
+            "4": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "大字",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "《拾遗书店 · 雨夜来客》",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "5": {
+                "type": "wait",
+                "time": 25
+            },
+            "6": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "希亚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "雨从傍晚一直下到现在。你们站在拾遗书店的屋檐下，橱窗里只亮着一盏昏黄的台灯。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "{*}": {
+                        "sound": null,
+                        "time": null
+                    }
+                }
+            },
+            "7": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "林晚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "我先敲门，顺便看看门缝底下有没有光。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "{*}": {
+                        "sound": null,
+                        "time": null
+                    }
+                }
+            },
+            "8": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "希亚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": "低语",
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "敲了三下，没人应。门缝里透出一点暖黄的光，还能闻到一股淡淡的蜡油味。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "{*}": {
+                        "sound": null,
+                        "time": null
+                    }
+                }
+            },
+            "9": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "沈砚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": "吐槽",
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "老式黄铜挂锁，锈得这么厉害，店主这三天怕是根本没回来过吧？我试试撬开。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "{*}": {
+                        "sound": null,
+                        "time": null
+                    }
+                }
+            },
+            "10": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "骰娘",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "沈砚进行锁匠检定：二十七，低于四十五，检定成功。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "{*}": {
+                        "sound": null,
+                        "time": null
+                    }
+                }
+            },
+            "11": {
+                "type": "background",
+                "bg_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "object": "书店内部柜台"
+            },
+            "12": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "希亚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "咔哒一声，锁开了。门轴吱呀作响，书架之间的过道比外面看起来要深得多。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "{*}": {
+                        "sound": null,
+                        "time": null
+                    }
+                }
+            },
+            "13": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "林晚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": "严肃",
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "最里面的柜台上摊着一本账簿，最后一页写了什么？",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "{*}": {
+                        "sound": null,
+                        "time": null
+                    }
+                }
+            },
+            "14": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "希亚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": "低语",
+                        "seed": 7
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "最后一行的墨迹还很新：十月廿八，收旧书一箱，钟楼巷七号。字写到一半，像是被什么打断了。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "{*}": {
+                        "sound": null,
+                        "time": null
+                    }
+                }
+            },
+            "15": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "沈砚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "我去翻翻里面的书架，看看那箱旧书还在不在。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "{*}": {
+                        "sound": null,
+                        "time": null
+                    }
+                }
+            },
+            "16": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "骰娘",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "沈砚进行侦查检定：八十八，高于六十，检定失败。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "{*}": {
+                        "sound": null,
+                        "time": null
+                    }
+                }
+            },
+            "17": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "希亚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": "严肃",
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "你翻了好几排书架，只摸到一手厚厚的灰。就在这时，楼上传来一声很轻的脚步声。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "{*}": {
+                        "sound": null,
+                        "time": null
+                    }
+                }
+            },
+            "18": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "林晚",
+                        "subtype": "惊恐",
+                        "alpha": null,
+                        "emotion": "惊恐",
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "等等……这间书店，不是只有一层吗？！",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "{*}": {
+                        "sound": null,
+                        "time": null
+                    }
+                }
+            },
+            "19": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "希亚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": "低语",
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "你们缓缓抬起头。天花板的阴影里，正露出一道你们进门时没有注意到的活板门。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "{*}": {
+                        "sound": null,
+                        "time": null
+                    }
+                }
+            },
+            "20": {
+                "type": "music",
+                "value": "stop"
+            },
+            "21": {
+                "type": "wait",
+                "time": 30
+            }
+        },
+        "02_直接可播剧本_免TTS预览": {
+            "0": {
+                "type": "comment",
+                "content": " 雨夜旧书店 · 全功能测试剧本（带  待合成标记，可直接点击语音合成测试双引擎与情绪）"
+            },
+            "1": {
+                "type": "background",
+                "bg_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "object": "书店门外雨夜"
+            },
+            "2": {
+                "type": "music",
+                "value": "背景音乐"
+            },
+            "3": {
+                "type": "wait",
+                "time": 20
+            },
+            "4": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "大字",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "《拾遗书店 · 雨夜来客》",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "5": {
+                "type": "wait",
+                "time": 25
+            },
+            "6": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "希亚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "雨从傍晚一直下到现在。你们站在拾遗书店的屋檐下，橱窗里只亮着一盏昏黄的台灯。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "7": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "林晚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "我先敲门，顺便看看门缝底下有没有光。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "8": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "希亚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": "低语",
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "敲了三下，没人应。门缝里透出一点暖黄的光，还能闻到一股淡淡的蜡油味。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "9": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "沈砚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": "吐槽",
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "老式黄铜挂锁，锈得这么厉害，店主这三天怕是根本没回来过吧？我试试撬开。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "10": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "骰娘",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "沈砚进行锁匠检定：二十七，低于四十五，检定成功。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "11": {
+                "type": "background",
+                "bg_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "object": "书店内部柜台"
+            },
+            "12": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "希亚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "咔哒一声，锁开了。门轴吱呀作响，书架之间的过道比外面看起来要深得多。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "13": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "林晚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": "严肃",
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "最里面的柜台上摊着一本账簿，最后一页写了什么？",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "14": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "希亚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": "低语",
+                        "seed": 7
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "最后一行的墨迹还很新：十月廿八，收旧书一箱，钟楼巷七号。字写到一半，像是被什么打断了。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "15": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "沈砚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "我去翻翻里面的书架，看看那箱旧书还在不在。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "16": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "骰娘",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "沈砚进行侦查检定：八十八，高于六十，检定失败。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "17": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "希亚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": "严肃",
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "你翻了好几排书架，只摸到一手厚厚的灰。就在这时，楼上传来一声很轻的脚步声。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "18": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "林晚",
+                        "subtype": "惊恐",
+                        "alpha": null,
+                        "emotion": "惊恐",
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "等等……这间书店，不是只有一层吗？！",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "19": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "希亚",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": "低语",
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "你们缓缓抬起头。天花板的阴影里，正露出一道你们进门时没有注意到的活板门。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "20": {
+                "type": "music",
+                "value": "stop"
+            },
+            "21": {
+                "type": "wait",
+                "time": 30
+            }
+        }
+    }
+}

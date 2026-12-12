@@ -3,6 +3,7 @@
 # 本地离线语音音源选择框体（仅保留 LocalTTS 与 Beats 节奏音）
 
 import pandas as pd
+import random
 import re
 import requests
 from shutil import copy
@@ -555,11 +556,22 @@ class VoiceChooserDialog(Dialog):
 
 
 class VoiceDesignDialog(Dialog):
-    """内嵌『捏新音色』弹窗：调用本地 TTS 服务的 /voice_design (Qwen3-TTS VoiceDesign)。"""
+    """内嵌『声线捏脸台』弹窗：多维度声线拼装 + 高级采样参数 + 先试听再入库（Qwen3-TTS VoiceDesign）。"""
 
     DEFAULT_SAMPLE = '雨声敲打着旧书店的玻璃窗，柜台上的油灯微微摇曳，仿佛在等待某位迟到的访客。'
 
-    def __init__(self, parent=None, screenzoom: float = 1.0, title: str = '捏新音色（Qwen3-TTS VoiceDesign）'):
+    PRESETS = {
+        '自定义（手动搭配）': None,
+        '悬疑女KP（知性神秘）': ('female', '青年', '温润柔和', '偏慢沉稳', '悬疑低语', 'KP, 悬疑, 女声'),
+        '硬汉大叔侦探（低沉沙哑）': ('male', '中年', '沙哑粗犷', '适中自然', '严肃冷峻', '侦探, 大叔, 男声'),
+        '元气调查员（清亮活泼）': ('female', '少年少女', '清亮通透', '偏快活泼', '热情开朗', '调查员, 元气, 少女'),
+        '冷静学霸青年（干练克制）': ('male', '青年', '冷静干练', '适中自然', '严肃冷峻', '调查员, 理性, 青年'),
+        '优雅反派绅士（磁性危险）': ('male', '中年', '低沉磁性', '偏慢沉稳', '戏谑吐槽', '反派, 绅士, 压迫感'),
+        '阴森古宅孩童（轻细诡秘）': ('neutral', '儿童', '诡秘阴郁', '偏慢沉稳', '悬疑低语', 'NPC, 恐怖, 孩童'),
+        '机械AI骰娘（平直清脆）': ('female', '青年', '机械电子感', '适中自然', '平静自然', '骰娘, 系统, AI'),
+    }
+
+    def __init__(self, parent=None, screenzoom: float = 1.0, title: str = '捏新音色（Qwen3-TTS 声线捏脸台）'):
         super().__init__(parent, title, alert=False)
         self.sz = screenzoom
         self._busy = False
@@ -571,63 +583,174 @@ class VoiceDesignDialog(Dialog):
         box = ttk.Frame(master, padding=SZ_8)
         box.pack(fill='both', expand=True)
 
+        self.var_preset = tk.StringVar(master=box, value='自定义（手动搭配）')
         self.var_id = tk.StringVar(master=box, value='custom_voice_01')
         self.var_name = tk.StringVar(master=box, value='自定义角色')
-        self.var_gender = tk.StringVar(master=box, value='neutral')
+        self.var_gender = tk.StringVar(master=box, value='female')
+        self.var_age = tk.StringVar(master=box, value='青年')
+        self.var_timbre = tk.StringVar(master=box, value='温润柔和')
+        self.var_pace = tk.StringVar(master=box, value='适中自然')
+        self.var_mood = tk.StringVar(master=box, value='悬疑低语')
+        self.var_lang = tk.StringVar(master=box, value='Chinese')
         self.var_engine = tk.StringVar(master=box, value='qwen3')
         self.var_seed = tk.StringVar(master=box, value='42')
         self.var_tags = tk.StringVar(master=box, value='自定义, 跑团')
-        self.var_status = tk.StringVar(master=box, value='')
+        self.var_temp = tk.DoubleVar(master=box, value=0.90)
+        self.var_temp_txt = tk.StringVar(master=box, value='0.90')
+        self.var_topp = tk.DoubleVar(master=box, value=1.00)
+        self.var_topp_txt = tk.StringVar(master=box, value='1.00')
+        self.var_rep = tk.DoubleVar(master=box, value=1.05)
+        self.var_rep_txt = tk.StringVar(master=box, value='1.05')
+        self.var_status = tk.StringVar(master=box, value='提示：可先点「▶ 仅试听抽卡」，满意后再点「✅ 保存到音色库」。')
 
-        def add_row(label_text, widget_fn):
-            row = ttk.Frame(box)
-            row.pack(fill='x', pady=SZ_4)
-            ttk.Label(row, text=label_text, width=14, anchor='w').pack(side='left', padx=(0, SZ_4))
-            w = widget_fn(row)
-            w.pack(side='left', fill='x', expand=True)
-            return w
+        # 1. 基础标识区
+        lf_basic = ttk.Labelframe(box, text=tr('基础信息'), padding=SZ_4)
+        lf_basic.pack(fill='x', pady=(0, SZ_4))
 
-        add_row(tr('音色 ID（英文）：'), lambda r: ttk.Entry(r, textvariable=self.var_id, width=28))
-        add_row(tr('中文显示名：'), lambda r: ttk.Entry(r, textvariable=self.var_name, width=28))
-
-        row_meta = ttk.Frame(box)
-        row_meta.pack(fill='x', pady=SZ_4)
-        ttk.Label(row_meta, text=tr('性别 / 引擎：'), width=14, anchor='w').pack(side='left', padx=(0, SZ_4))
-        cb_gender = DictCombobox(row_meta, textvariable=self.var_gender, width=10)
-        cb_gender.update_dict({'中性': 'neutral', '男': 'male', '女': 'female'})
-        cb_gender.pack(side='left', padx=(0, SZ_8))
-        cb_eng = DictCombobox(row_meta, textvariable=self.var_engine, width=18)
+        row0 = ttk.Frame(lf_basic)
+        row0.pack(fill='x', pady=2)
+        ttk.Label(row0, text=tr('快速模板：'), width=10).pack(side='left')
+        cb_preset = ttk.Combobox(row0, textvariable=self.var_preset, values=list(self.PRESETS.keys()), state='readonly', width=24)
+        cb_preset.pack(side='left', fill='x', expand=True, padx=(0, SZ_8))
+        cb_preset.bind('<<ComboboxSelected>>', self._apply_preset)
+        ttk.Label(row0, text=tr('默认引擎：'), width=9).pack(side='left')
+        cb_eng = DictCombobox(row0, textvariable=self.var_engine, width=16)
         cb_eng.update_dict({'Qwen3-TTS（自然）': 'qwen3', 'IndexTTS2（强演技）': 'indextts2'})
-        cb_eng.pack(side='left', fill='x', expand=True)
+        cb_eng.pack(side='left')
 
-        row_seed = ttk.Frame(box)
-        row_seed.pack(fill='x', pady=SZ_4)
-        ttk.Label(row_seed, text=tr('随机种子 / 标签：'), width=14, anchor='w').pack(side='left', padx=(0, SZ_4))
-        ttk.Entry(row_seed, textvariable=self.var_seed, width=8).pack(side='left', padx=(0, SZ_8))
-        ttk.Entry(row_seed, textvariable=self.var_tags, width=22).pack(side='left', fill='x', expand=True)
+        row1 = ttk.Frame(lf_basic)
+        row1.pack(fill='x', pady=2)
+        ttk.Label(row1, text=tr('音色 ID：'), width=10).pack(side='left')
+        ttk.Entry(row1, textvariable=self.var_id, width=18).pack(side='left', fill='x', expand=True, padx=(0, SZ_8))
+        ttk.Label(row1, text=tr('中文名：'), width=8).pack(side='left')
+        ttk.Entry(row1, textvariable=self.var_name, width=16).pack(side='left', fill='x', expand=True)
 
-        ttk.Label(box, text=tr('音色风格描述（越具体效果越好）：'), anchor='w').pack(fill='x', pady=(SZ_8, SZ_4))
-        self.txt_desc = ttk.Text(box, height=3, width=46, font=(Link['system_font_family'], 10))
-        self.txt_desc.insert('end', '沉稳温柔的青年女性声音，语速适中，略带悬疑故事讲述者的神秘感，吐字清晰自然。')
-        self.txt_desc.pack(fill='x', pady=(0, SZ_4))
+        row2 = ttk.Frame(lf_basic)
+        row2.pack(fill='x', pady=2)
+        ttk.Label(row2, text=tr('标签：'), width=10).pack(side='left')
+        ttk.Entry(row2, textvariable=self.var_tags, width=24).pack(side='left', fill='x', expand=True, padx=(0, SZ_8))
+        ttk.Label(row2, text=tr('语种：'), width=6).pack(side='left')
+        cb_lang = DictCombobox(row2, textvariable=self.var_lang, width=12)
+        cb_lang.update_dict({'中文': 'Chinese', '英文': 'English', '日文': 'Japanese'})
+        cb_lang.pack(side='left')
 
-        ttk.Label(box, text=tr('参考样本台词（用于生成 ref.wav）：'), anchor='w').pack(fill='x', pady=(SZ_4, SZ_4))
-        self.txt_sample = ttk.Text(box, height=2, width=46, font=(Link['system_font_family'], 10))
+        # 2. 声线维度捏脸区
+        lf_trait = ttk.Labelframe(box, text=tr('声线维度（点选自动拼装描述，可在下方自由微调）'), padding=SZ_4)
+        lf_trait.pack(fill='x', pady=SZ_4)
+
+        tr1 = ttk.Frame(lf_trait)
+        tr1.pack(fill='x', pady=2)
+        ttk.Label(tr1, text=tr('性别：'), width=7).pack(side='left')
+        cb_gender = DictCombobox(tr1, textvariable=self.var_gender, width=8)
+        cb_gender.update_dict({'女': 'female', '男': 'male', '中性': 'neutral'})
+        cb_gender.pack(side='left', padx=(0, SZ_8))
+        cb_gender.bind('<<ComboboxSelected>>', lambda _e: self._rebuild_desc_from_traits(), '+')
+
+        ttk.Label(tr1, text=tr('年龄：'), width=7).pack(side='left')
+        cb_age = ttk.Combobox(tr1, textvariable=self.var_age, values=['儿童', '少年少女', '青年', '中年', '老年'], state='readonly', width=9)
+        cb_age.pack(side='left', padx=(0, SZ_8))
+        cb_age.bind('<<ComboboxSelected>>', lambda _e: self._rebuild_desc_from_traits())
+
+        ttk.Label(tr1, text=tr('质感：'), width=7).pack(side='left')
+        cb_timbre = ttk.Combobox(
+            tr1,
+            textvariable=self.var_timbre,
+            values=['温润柔和', '清亮通透', '低沉磁性', '沙哑粗犷', '冷静干练', '甜美软萌', '诡秘阴郁', '机械电子感'],
+            state='readonly',
+            width=11,
+        )
+        cb_timbre.pack(side='left', fill='x', expand=True)
+        cb_timbre.bind('<<ComboboxSelected>>', lambda _e: self._rebuild_desc_from_traits())
+
+        tr2 = ttk.Frame(lf_trait)
+        tr2.pack(fill='x', pady=2)
+        ttk.Label(tr2, text=tr('节奏：'), width=7).pack(side='left')
+        cb_pace = ttk.Combobox(tr2, textvariable=self.var_pace, values=['偏慢沉稳', '适中自然', '偏快活泼'], state='readonly', width=10)
+        cb_pace.pack(side='left', padx=(0, SZ_8))
+        cb_pace.bind('<<ComboboxSelected>>', lambda _e: self._rebuild_desc_from_traits())
+
+        ttk.Label(tr2, text=tr('底色：'), width=7).pack(side='left')
+        cb_mood = ttk.Combobox(
+            tr2,
+            textvariable=self.var_mood,
+            values=['平静自然', '悬疑低语', '热情开朗', '严肃冷峻', '温柔治愈', '戏谑吐槽'],
+            state='readonly',
+            width=11,
+        )
+        cb_mood.pack(side='left', padx=(0, SZ_8))
+        cb_mood.bind('<<ComboboxSelected>>', lambda _e: self._rebuild_desc_from_traits())
+
+        ttk.Button(
+            tr2,
+            text=tr('↻ 生成描述'),
+            bootstyle='info-outline',
+            command=self._rebuild_desc_from_traits,
+            width=10,
+        ).pack(side='left')
+
+        ttk.Label(lf_trait, text=tr('自然语言音色指令（可直接手动编辑细节）：'), anchor='w').pack(fill='x', pady=(4, 2))
+        self.txt_desc = ttk.Text(lf_trait, height=3, width=54, font=(Link['system_font_family'], 10))
+        self.txt_desc.pack(fill='x', pady=(0, 2))
+        self._rebuild_desc_from_traits()
+
+        ttk.Label(lf_trait, text=tr('参考样本台词（生成 ref.wav 所用朗读文本）：'), anchor='w').pack(fill='x', pady=(4, 2))
+        self.txt_sample = ttk.Text(lf_trait, height=2, width=54, font=(Link['system_font_family'], 10))
         self.txt_sample.insert('end', self.DEFAULT_SAMPLE)
-        self.txt_sample.pack(fill='x', pady=(0, SZ_4))
+        self.txt_sample.pack(fill='x')
 
+        # 3. 高级采样参数区
+        lf_adv = ttk.Labelframe(box, text=tr('采样与抽卡参数（影响音色稳定度与随机变化）'), padding=SZ_4)
+        lf_adv.pack(fill='x', pady=SZ_4)
+
+        ar1 = ttk.Frame(lf_adv)
+        ar1.pack(fill='x', pady=2)
+        ttk.Label(ar1, text=tr('随机种子：'), width=10).pack(side='left')
+        ttk.Entry(ar1, textvariable=self.var_seed, width=10).pack(side='left', padx=(0, 4))
+        ttk.Button(ar1, text=tr('🎲 随机'), bootstyle='secondary-outline', command=self._randomize_seed, width=7).pack(side='left', padx=(0, SZ_8))
+
+        ttk.Label(ar1, text=tr('创意度 Temp：'), width=12).pack(side='left')
+        ttk.Scale(
+            ar1, from_=0.3, to=1.5, variable=self.var_temp,
+            command=lambda _v: self.var_temp_txt.set(f"{float(self.var_temp.get()):.2f}"),
+        ).pack(side='left', fill='x', expand=True, padx=4)
+        ttk.Label(ar1, textvariable=self.var_temp_txt, width=5).pack(side='left')
+
+        ar2 = ttk.Frame(lf_adv)
+        ar2.pack(fill='x', pady=2)
+        ttk.Label(ar2, text=tr('Top-P：'), width=10).pack(side='left')
+        ttk.Scale(
+            ar2, from_=0.5, to=1.0, variable=self.var_topp,
+            command=lambda _v: self.var_topp_txt.set(f"{float(self.var_topp.get()):.2f}"),
+        ).pack(side='left', fill='x', expand=True, padx=4)
+        ttk.Label(ar2, textvariable=self.var_topp_txt, width=5).pack(side='left', padx=(0, SZ_8))
+
+        ttk.Label(ar2, text=tr('重复惩罚：'), width=10).pack(side='left')
+        ttk.Scale(
+            ar2, from_=1.0, to=1.3, variable=self.var_rep,
+            command=lambda _v: self.var_rep_txt.set(f"{float(self.var_rep.get()):.2f}"),
+        ).pack(side='left', fill='x', expand=True, padx=4)
+        ttk.Label(ar2, textvariable=self.var_rep_txt, width=5).pack(side='left')
+
+        # 4. 状态与操作按钮
         self.lbl_status = ttk.Label(box, textvariable=self.var_status, bootstyle='info', anchor='w')
         self.lbl_status.pack(fill='x', pady=(SZ_4, SZ_4))
 
         btn_row = ttk.Frame(box)
         btn_row.pack(fill='x', pady=(SZ_4, 0))
+        self.btn_preview = ttk.Button(
+            btn_row,
+            text=tr('▶ 仅试听抽卡'),
+            bootstyle='info',
+            command=lambda: self._on_submit(save_to_library=False),
+        )
+        self.btn_preview.pack(side='left', fill='x', expand=True, padx=(0, SZ_4))
         self.btn_submit = ttk.Button(
             btn_row,
-            text=tr('生成并保存到音色库'),
+            text=tr('✅ 保存到音色库'),
             bootstyle='success',
-            command=self._on_submit,
+            command=lambda: self._on_submit(save_to_library=True),
         )
-        self.btn_submit.pack(side='left', fill='x', expand=True, padx=(0, SZ_4))
+        self.btn_submit.pack(side='left', fill='x', expand=True, padx=(SZ_4, SZ_4))
         self.btn_cancel = ttk.Button(
             btn_row,
             text=tr('取消'),
@@ -639,17 +762,49 @@ class VoiceDesignDialog(Dialog):
     def create_buttonbox(self, master):
         pass
 
+    def _randomize_seed(self):
+        self.var_seed.set(str(random.randint(1, 99999)))
+
+    def _apply_preset(self, _event=None):
+        p = self.PRESETS.get(self.var_preset.get())
+        if not p:
+            return
+        gender, age, timbre, pace, mood, tags = p
+        self.var_gender.set(gender)
+        self.var_age.set(age)
+        self.var_timbre.set(timbre)
+        self.var_pace.set(pace)
+        self.var_mood.set(mood)
+        self.var_tags.set(tags)
+        self._rebuild_desc_from_traits()
+
+    def _rebuild_desc_from_traits(self):
+        g_map = {'female': '女性', 'male': '男性', 'neutral': '中性'}
+        g_txt = g_map.get(self.var_gender.get(), '中性')
+        age = self.var_age.get()
+        timbre = self.var_timbre.get()
+        pace = self.var_pace.get()
+        mood = self.var_mood.get()
+        desc = f"{age}{g_txt}声音，音色{timbre}，语速{pace}，带着{mood}的语气底色，吐字清晰自然。"
+        self.txt_desc.delete('0.0', 'end')
+        self.txt_desc.insert('end', desc)
+
     def _on_cancel(self):
         if self._busy:
             return
         self._result = None
         self._toplevel.destroy()
 
-    def _on_submit(self):
+    def _set_buttons_state(self, state: str):
+        self.btn_preview.configure(state=state)
+        self.btn_submit.configure(state=state)
+        self.btn_cancel.configure(state=state)
+
+    def _on_submit(self, save_to_library: bool = True):
         if self._busy:
             return
         vid = self.var_id.get().strip()
-        if not re.match(r'^[A-Za-z0-9_-]{2,48}$', vid):
+        if save_to_library and not re.match(r'^[A-Za-z0-9_-]{2,48}$', vid):
             Messagebox().show_warning(
                 message=tr('音色 ID 只能包含英文字母、数字、下划线或连字符（2~48位），例如 npc_butler。'),
                 title=tr('格式错误'),
@@ -672,21 +827,28 @@ class VoiceDesignDialog(Dialog):
 
         tags = [t.strip() for t in re.split(r'[,，、\s]+', self.var_tags.get().strip()) if t.strip()]
         payload = {
-            'voice_id': vid,
+            'voice_id': vid or 'preview_tmp',
             'name': self.var_name.get().strip() or vid,
             'description': desc,
             'sample_text': sample,
+            'language': self.var_lang.get().strip() or 'Chinese',
             'default_engine': self.var_engine.get().strip() or 'qwen3',
             'gender': self.var_gender.get().strip() or 'neutral',
             'tags': tags,
             'seed': seed,
-            'save_to_library': True,
+            'temperature': round(float(self.var_temp.get()), 2),
+            'top_p': round(float(self.var_topp.get()), 2),
+            'repetition_penalty': round(float(self.var_rep.get()), 2),
+            'save_to_library': save_to_library,
         }
 
         self._busy = True
-        self.btn_submit.configure(state='disabled')
-        self.btn_cancel.configure(state='disabled')
-        self.var_status.set(tr('正在调用 Qwen3-TTS VoiceDesign 生成音色，首次加载约需 10~20 秒...'))
+        self._set_buttons_state('disabled')
+        self.var_status.set(
+            tr('正在生成试听样本，首次加载 VoiceDesign 约需 10~20 秒...')
+            if not save_to_library
+            else tr('正在生成并保存到音色库，请稍候...')
+        )
 
         def worker():
             try:
@@ -694,30 +856,43 @@ class VoiceDesignDialog(Dialog):
                 resp = requests.post(url, json=payload, timeout=240)
                 if resp.status_code != 200:
                     raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:300]}")
-                data = resp.json()
-                self._toplevel.after(0, lambda: self._on_done(True, vid, data))
+                if save_to_library:
+                    data = resp.json()
+                    self._toplevel.after(0, lambda: self._on_done(True, True, vid, data))
+                else:
+                    preview_wav = home_dir / '.rplgen' / 'design_preview.wav'
+                    preview_wav.parent.mkdir(parents=True, exist_ok=True)
+                    with open(preview_wav, 'wb') as fp:
+                        fp.write(resp.content)
+                    self._toplevel.after(0, lambda: self._on_done(True, False, vid, str(preview_wav)))
             except Exception as exc:
                 err_msg = str(exc)
-                self._toplevel.after(0, lambda: self._on_done(False, vid, err_msg))
+                self._toplevel.after(0, lambda: self._on_done(False, save_to_library, vid, err_msg))
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _on_done(self, ok: bool, vid: str, payload):
+    def _on_done(self, ok: bool, saved: bool, vid: str, payload):
         self._busy = False
         if ok:
-            self.var_status.set(tr('生成成功！已保存到音色库。'))
-            # 自动试听刚生成的 ref.wav
-            try:
-                ref_audio = (payload.get('voice') or {}).get('ref_audio')
-                if ref_audio:
-                    Audio(filepath=str(ref_audio).replace('\\', '/')).preview(None)
-            except Exception:
-                pass
-            self._result = vid
-            self._toplevel.destroy()
+            if saved:
+                self.var_status.set(tr('生成成功！已保存到音色库。'))
+                try:
+                    ref_audio = (payload.get('voice') or {}).get('ref_audio')
+                    if ref_audio:
+                        Audio(filepath=str(ref_audio).replace('\\', '/')).preview(None)
+                except Exception:
+                    pass
+                self._result = vid
+                self._toplevel.destroy()
+            else:
+                self._set_buttons_state('normal')
+                self.var_status.set(tr('试听生成完毕！不满意可点「🎲 随机」换种子或调整参数后再抽。'))
+                try:
+                    Audio(filepath=str(payload).replace('\\', '/')).preview(None)
+                except Exception as exc:
+                    Messagebox().show_error(message=f"{tr('播放失败：')}\n{exc}", title=tr('播放失败'), parent=self._toplevel)
         else:
-            self.btn_submit.configure(state='normal')
-            self.btn_cancel.configure(state='normal')
+            self._set_buttons_state('normal')
             self.var_status.set(tr('生成失败，请检查 TTS 服务日志。'))
             Messagebox().show_error(
                 message=f"{tr('捏音色失败：')}\n{payload}",

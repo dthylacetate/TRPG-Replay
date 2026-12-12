@@ -192,6 +192,9 @@ class Qwen3DesignEngine(BaseTTSEngine):
         output_path: Path,
         language: str = "Chinese",
         seed: Optional[int] = None,
+        temperature: Optional[float] = None,
+        top_p: Optional[float] = None,
+        repetition_penalty: Optional[float] = None,
     ) -> Path:
         if not self.is_loaded or self._model is None:
             self.load()
@@ -202,10 +205,25 @@ class Qwen3DesignEngine(BaseTTSEngine):
         output_path = Path(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
-        wavs, sr = self._model.generate_voice_design(
-            text=text,
-            language=language,
-            instruct=instruct,
-        )
+        gen_kwargs = {
+            "text": text,
+            "language": language,
+            "instruct": instruct,
+        }
+        if temperature is not None:
+            gen_kwargs["temperature"] = float(temperature)
+        if top_p is not None:
+            gen_kwargs["top_p"] = float(top_p)
+        if repetition_penalty is not None:
+            gen_kwargs["repetition_penalty"] = float(repetition_penalty)
+
+        try:
+            wavs, sr = self._model.generate_voice_design(**gen_kwargs)
+        except TypeError:
+            wavs, sr = self._model.generate_voice_design(
+                text=text,
+                language=language,
+                instruct=instruct,
+            )
         sf.write(str(output_path), wavs[0], sr)
         return output_path

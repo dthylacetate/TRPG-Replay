@@ -55,10 +55,14 @@ class VoiceDesignRequest(BaseModel):
         default="你好，欢迎来到阿卡姆镇。今晚的雨下得很大，我们最好先找个地方落脚。",
         description="Sample Chinese text to generate the reference wav",
     )
+    language: str = Field(default="Chinese", description="Target language: Chinese / English / Japanese")
     default_engine: str = Field(default=DEFAULT_ENGINE)
     gender: str = Field(default="unknown")
     tags: List[str] = Field(default_factory=lambda: ["designed"])
     seed: Optional[int] = Field(default=None)
+    temperature: Optional[float] = Field(default=None, ge=0.1, le=2.0)
+    top_p: Optional[float] = Field(default=None, ge=0.1, le=1.0)
+    repetition_penalty: Optional[float] = Field(default=None, ge=1.0, le=1.5)
     save_to_library: bool = Field(default=True)
 
 
@@ -236,8 +240,11 @@ def design_voice(req: VoiceDesignRequest):
                 text=req.sample_text,
                 instruct=req.description,
                 output_path=tmp_wav,
-                language="Chinese",
+                language=req.language or "Chinese",
                 seed=req.seed,
+                temperature=req.temperature,
+                top_p=req.top_p,
+                repetition_penalty=req.repetition_penalty,
             )
         except Exception as exc:
             raise HTTPException(status_code=500, detail=f"[qwen3_design] {exc}")

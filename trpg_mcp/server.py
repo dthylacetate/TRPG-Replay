@@ -430,17 +430,30 @@ def _validate_rgl_against_project(data: Dict[str, Any], rgl: RplGenLog) -> Dict[
                 if bgm_obj not in mediadef_dict:
                     errors.append(f"Line {line_no}: Undefined BGM media '{bgm_obj}'.")
 
-    # 2. Full timeline execute check if static checks passed
+    # Check if script contains pending {*} TTS markers
+    pending_tts_count = 0
+    for sec in rgl.struct.values():
+        if isinstance(sec, dict) and sec.get("type") == "dialog":
+            sset = sec.get("sound_set") or {}
+            if "{*}" in sset or (isinstance(sset.get("*"), dict) and not sset["*"].get("sound")):
+                pending_tts_count += 1
+
+    # 2. Full timeline execute check if static checks passed and no pending {*} markers
     timeline_frames = None
     if not errors:
-        try:
-            mediadef, chartab = _build_runtime_objects(data)
-            mediadef.execute()
-            proj_cfg = Config(dict_input=data.get("config", {}))
-            tl = rgl.execute(media_define=mediadef, char_table=chartab, config=proj_cfg)
-            timeline_frames = len(tl) if tl is not None else None
-        except Exception as exc:
-            errors.append(f"Timeline execution error: {exc}")
+        if pending_tts_count > 0:
+            warnings.append(
+                f"Script has {pending_tts_count} pending {{*}} TTS lines; run synthesize_script before timeline export."
+            )
+        else:
+            try:
+                mediadef, chartab = _build_runtime_objects(data)
+                mediadef.execute()
+                proj_cfg = Config(dict_input=data.get("config", {}))
+                tl = rgl.execute(media_define=mediadef, char_table=chartab, config=proj_cfg)
+                timeline_frames = len(tl) if tl is not None else None
+            except Exception as exc:
+                errors.append(f"Timeline execution error: {exc}")
 
     return {
         "ok": len(errors) == 0,
@@ -486,11 +499,14 @@ def synthesize_script(
         rgl = RplGenLog(dict_input=logfile[script_name])
 
         try:
+            proj_cfg = Config(dict_input=data.get("config", {}))
+            out_dir_str = str(out_dir).replace("\\", "/").rstrip("/") + "/"
             synth = SpeechSynthesizer(
                 rplgenlog=rgl,
                 chartab=chartab,
                 mediadef=mediadef,
-                output_path=str(out_dir).replace("\\", "/"),
+                output_path=out_dir_str,
+                config=proj_cfg,
             )
             flag = synth.execute()
         except Exception as exc:
@@ -501,7 +517,7 @@ def synthesize_script(
             }
 
         target_name = output_script_name or script_name
-        data["logfile"][target_name] = synth.rplgenlog.struct
+        data["logfile"][target_name] = synth.rgl.struct
         _save_rgpj(proj_file, data)
 
         return {

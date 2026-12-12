@@ -39,9 +39,9 @@ def prepare_sample_files():
     if not cover_dst.exists():
         shutil.copy2(REPLAY_APP / "toy" / "toy_cover.jpg", cover_dst)
 
-    # Rewrite MediaObject.txt paths to point to ../sample_project/media/ (portable relative to replay_app)
+    # Rewrite MediaObject.txt paths to use @/media/ (native RplGen project-relative prefix)
     media_txt = (REPLAY_APP / "toy" / "MediaObject.txt").read_text(encoding="utf-8")
-    media_txt = media_txt.replace("./toy/media/", "../sample_project/media/")
+    media_txt = media_txt.replace("./toy/media/", "@/media/")
     (SAMPLE_DIR / "MediaObject.txt").write_text(media_txt, encoding="utf-8")
 
     # Build 6-character CharactorTable.tsv mapped to our 6 Qwen3-designed voices
@@ -129,11 +129,11 @@ def run_end_to_end_test():
         f"elapsed={(time.time()-t_cache)*1000:.1f}ms bytes={len(resp.content)}"
     )
 
-    # Build native .rgprj project file ready to open in replay_app/gui.py!
+    # Build native .rgpj project file ready to open in replay_app/gui.py!
     project_struct = {
         "config": {
             "Name": "阿卡姆雨夜_本地TTS示例",
-            "Cover": "../sample_project/cover.jpg",
+            "Cover": "@/cover.jpg",
             "Width": 1920,
             "Height": 1080,
             "frame_rate": 30,
@@ -146,9 +146,9 @@ def run_end_to_end_test():
             "示例剧本(已合成)": rgl_for_synth.struct,
         },
     }
-    rgprj_path = SAMPLE_DIR / "coc_demo.rgprj"
-    rgprj_path.write_text(json.dumps(project_struct, indent=4, ensure_ascii=False), encoding="utf-8")
-    print("SAVED_PROJECT:", rgprj_path)
+    rgpj_path = SAMPLE_DIR / "coc_demo.rgpj"
+    rgpj_path.write_text(json.dumps(project_struct, indent=4, ensure_ascii=False), encoding="utf-8")
+    print("SAVED_PROJECT:", rgpj_path)
     print("AUDIO_FILES_GENERATED:", len(list(AUDIO_OUT_DIR.glob("*.wav"))))
     print("ALL_END_TO_END_TESTS_PASSED")
 

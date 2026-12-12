@@ -11,7 +11,8 @@ import pandas as pd
 import tkinter as tk
 import ttkbootstrap as ttk
 from pathlib import Path
-from ttkbootstrap.dialogs import Dialog, Messagebox, MessageCatalog
+from ttkbootstrap.dialogs import Dialog, Messagebox
+from ttkbootstrap.localization import MessageCatalog
 from PIL import Image, ImageTk
 from .Exceptions import ParserError
 from .StoryImporter import StoryImporter

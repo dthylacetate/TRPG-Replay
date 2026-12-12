@@ -65,7 +65,7 @@ EditTableStruct = {
                 "Content":{
                     "Voice": {
                         "ktext": "音源：",
-                        "tooltip":"本角色语音合成的音源。",
+                        "tooltip":"本角色语音合成的本地音色与默认情绪。",
                         "dtext": "选择",
                         "ditem": "button",
                         "valuekey": "Voice",
@@ -75,20 +75,10 @@ EditTableStruct = {
                     },
                     "SpeechRate": {
                         "ktext": "语速：",
-                        "tooltip":"语音的说话语速，取值范围是-500~500，-500代表0.5倍速度，500代表2倍速度。",
+                        "tooltip":"后处理语速偏移（0 为 1.0x 原速，建议点击右侧「选择」用倍率滑块调整）。",
                         "dtext": "选择",
                         "ditem": "button",
                         "valuekey": "SpeechRate",
-                        "vitem": "entry",
-                        "vtype": "int",
-                        "default": 0
-                    },
-                    "PitchRate": {
-                        "ktext": "语调：",
-                        "tooltip":"语音的说话音高，取值范围是-500~500，-500代表低八度，500代表高八度。",
-                        "dtext": "选择",
-                        "ditem": "button",
-                        "valuekey": "PitchRate",
                         "vitem": "entry",
                         "vtype": "int",
                         "default": 0
@@ -120,8 +110,7 @@ EditTableStruct = {
             "Animation" :"Animation",
             "Bubble"    :"Bubble",
             "Voice"     :"Voice",
-            "SpeechRate":"SpeechRate",
-            "PitchRate" :"PitchRate"
+            "SpeechRate":"SpeechRate"
         }
     },
     # 媒体定义

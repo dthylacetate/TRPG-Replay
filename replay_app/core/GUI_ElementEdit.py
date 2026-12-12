@@ -237,12 +237,12 @@ class CharactorEdit(EditWindow):
         self.elements['Animation'].input.configure(values=['NA']+self.get_avaliable_anime(),state='readonly')
         self.elements['Bubble'].input.configure(values=['NA']+self.get_avaliable_bubble(cw=True),state='readonly')
         # 音源
-        for ele in ['Voice','SpeechRate','PitchRate']:
+        for ele in ['Voice','SpeechRate']:
             self.elements[ele].describe.configure(command=lambda :self.open_voice_selection(
                 master=self,
                 voice=self.elements['Voice'].value,
                 speech_rate=self.elements['SpeechRate'].value,
-                pitch_rate=self.elements['PitchRate'].value,
+                pitch_rate=None,
             ))
         # 更新
         self.update_item()
@@ -250,6 +250,8 @@ class CharactorEdit(EditWindow):
     def update_section_from(self) -> dict:
         # 获取新小节
         new_section = super().update_section_from()
+        # 兼容底层 CharTable 的 PitchRate 字段（本地 TTS 无需语调参数，固定为 0）
+        new_section['PitchRate'] = 0
         # 补充自定义列
         for custom in CharactorEdit.custom_col:
             new_section[custom] = self.value_2_struct(self.elements[custom].get())

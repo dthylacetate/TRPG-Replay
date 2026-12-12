@@ -594,8 +594,10 @@ class CTBSectionElement(ttk.Frame,SectionElement):
         bb_thumbname = self.update_image_from_section(media_name=self.section['Bubble'])
         self.items['bubble'].configure(text=tr('气泡：')+self.section['Bubble'])
         self.items['BBThB'].configure(image=bb_thumbname)
-        # key in ['Voice','SpeechRate','PitchRate']:
-        self.items['voice'].configure(text=tr('语音：')+self.section['Voice']+'|'+str(self.section['SpeechRate'])+'|'+str(self.section['PitchRate']))
+        # key in ['Voice','SpeechRate']:
+        from .TTSengines import format_voice_display
+        voice_label = format_voice_display(self.section.get('Voice', ''), self.section.get('SpeechRate', 0))
+        self.items['voice'].configure(text=tr('语音：') + voice_label)
         self.items['head'].configure(text=self.name)
         # 搜索关键字
         self.search_text = self.name + '\n' + self.section['Animation'] + '\n' + self.section['Bubble'] + '\n' + self.section['Voice']

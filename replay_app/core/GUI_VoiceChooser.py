@@ -10,7 +10,14 @@ import ttkbootstrap as ttk
 from ttkbootstrap.dialogs import Messagebox, Dialog
 from tkinter.filedialog import asksaveasfilename
 
-from .TTSengines import Local_TTS_engine, Beats_engine, voice_lib, parse_local_voice_spec
+from .TTSengines import (
+    Local_TTS_engine,
+    Beats_engine,
+    voice_lib,
+    parse_local_voice_spec,
+    speechrate_to_speed,
+    speed_to_speechrate,
+)
 from .GUI_Language import tr
 from .Exceptions import WarningPrint, SynthesisError
 from .ProjConfig import home_dir, preference
@@ -64,10 +71,10 @@ class VoiceArgs(ttk.Frame):
 
 
 class LocalVoiceArgs(VoiceArgs):
-    """本地双引擎（IndexTTS2 / Qwen3-TTS）音源与默认情绪选择面板。"""
+    """本地双引擎（IndexTTS2 / Qwen3-TTS）音源、默认情绪与倍率语速选择面板。"""
 
     def __init__(self, master, screenzoom, voice: str = '', speech_rate: int = 0, pitch_rate: int = 0):
-        super().__init__(master, screenzoom, service='Local', voice=voice, speech_rate=speech_rate, pitch_rate=pitch_rate)
+        super().__init__(master, screenzoom, service='Local', voice=voice, speech_rate=speech_rate, pitch_rate=0)
         self.TTS = Local_TTS_engine
         self._voices_cache = {}
 
@@ -75,7 +82,7 @@ class LocalVoiceArgs(VoiceArgs):
         init_engine = Local_TTS_engine.DEFAULT_ENGINE
         init_voice = ''
         init_emotion = 'neutral'
-        if voice:
+        if voice and voice != 'NA':
             try:
                 init_engine, init_voice, init_emotion = parse_local_voice_spec(
                     voice, default_engine=Local_TTS_engine.DEFAULT_ENGINE
@@ -83,68 +90,117 @@ class LocalVoiceArgs(VoiceArgs):
             except Exception:
                 init_voice = voice
 
+        init_speed = speechrate_to_speed(speech_rate)
         self.variables = {
             'engine': tk.StringVar(master=self, value=init_engine),
             'voice': tk.StringVar(master=self, value=init_voice),
             'emotion': tk.StringVar(master=self, value=init_emotion),
-            'speechrate': tk.IntVar(master=self, value=int(speech_rate)),
+            'speed': tk.DoubleVar(master=self, value=init_speed),
+            'speed_text': tk.StringVar(master=self, value=f"{init_speed:.2f}x"),
             'pitchrate': tk.IntVar(master=self, value=0),
         }
 
         self.frames = {
-            'engine': ttk.Frame(master=self),
             'voice': ttk.Frame(master=self),
+            'desc': ttk.Frame(master=self),
             'emotion': ttk.Frame(master=self),
-            'speechrate': ttk.Frame(master=self),
+            'engine': ttk.Frame(master=self),
+            'speed': ttk.Frame(master=self),
         }
         self.labels = {
-            'engine': ttk.Label(master=self.frames['engine'], text=tr('引擎：'), width=8),
-            'voice': ttk.Label(master=self.frames['voice'], text=tr('音色库：'), width=8),
-            'emotion': ttk.Label(master=self.frames['emotion'], text=tr('默认情绪：'), width=8),
-            'speechrate': ttk.Label(master=self.frames['speechrate'], text=tr('语速：'), width=8),
+            'voice': ttk.Label(master=self.frames['voice'], text=tr('音色：'), width=9),
+            'desc': ttk.Label(master=self.frames['desc'], text=tr('人设：'), width=9),
+            'emotion': ttk.Label(master=self.frames['emotion'], text=tr('默认情绪：'), width=9),
+            'engine': ttk.Label(master=self.frames['engine'], text=tr('合成引擎：'), width=9),
+            'speed': ttk.Label(master=self.frames['speed'], text=tr('语速倍率：'), width=9),
         }
+        self.desc_label = ttk.Label(
+            master=self.frames['desc'],
+            text=tr('选择音色后显示简介'),
+            bootstyle='secondary',
+            anchor='w',
+        )
         self.inputs = {
-            'engine': DictCombobox(master=self.frames['engine'], textvariable=self.variables['engine']),
             'voice': DictCombobox(master=self.frames['voice'], textvariable=self.variables['voice']),
+            'desc': self.desc_label,
             'emotion': DictCombobox(master=self.frames['emotion'], textvariable=self.variables['emotion']),
-            'speechrate': ttk.Scale(
-                self.frames['speechrate'],
-                from_=-500,
-                to=500,
-                variable=self.variables['speechrate'],
-                command=lambda _: self.get_scale_to_intvar(self.variables['speechrate']),
+            'engine': DictCombobox(master=self.frames['engine'], textvariable=self.variables['engine']),
+            'speed': ttk.Scale(
+                self.frames['speed'],
+                from_=0.5,
+                to=2.0,
+                variable=self.variables['speed'],
+                command=self._on_speed_changed,
             ),
         }
+
+        speed_right = ttk.Frame(master=self.frames['speed'])
+        ttk.Label(master=speed_right, textvariable=self.variables['speed_text'], width=6, anchor='center').pack(side='left', padx=2)
+        ttk.Button(
+            master=speed_right,
+            text=tr('重置'),
+            bootstyle='secondary-outline',
+            command=self._reset_speed,
+            width=5,
+        ).pack(side='left', padx=2)
+
         self.addition = {
+            'voice': ttk.Button(
+                master=self.frames['voice'],
+                text=tr('▶ 听原声'),
+                bootstyle='info-outline',
+                command=self.play_ref_sample,
+                width=10,
+            ),
+            'desc': None,
+            'emotion': ttk.Label(master=self.frames['emotion'], text=tr('剧本可用 #情绪 覆盖'), width=18),
             'engine': ttk.Button(
                 master=self.frames['engine'],
-                text=tr('刷新服务'),
+                text=tr('刷新音色'),
                 bootstyle='secondary-outline',
                 command=self.refresh_from_server,
                 width=10,
             ),
-            'voice': ttk.Label(master=self.frames['voice'], text='', width=18),
-            'emotion': ttk.Label(master=self.frames['emotion'], text=tr('剧本可用 #情绪 覆盖'), width=18),
-            'speechrate': ttk.Spinbox(
-                master=self.frames['speechrate'],
-                textvariable=self.variables['speechrate'],
-                width=8,
-                from_=-500,
-                to=500,
-                increment=10,
-            ),
+            'speed': speed_right,
         }
 
         self.inputs['engine'].update_dict({
-            'IndexTTS2（强演技/情绪解耦）': 'indextts2',
             'Qwen3-TTS（自然/高保真）': 'qwen3',
+            'IndexTTS2（强演技/情绪解耦）': 'indextts2',
         })
         self.inputs['voice'].bind('<<ComboboxSelected>>', self.on_voice_selected, '+')
 
-        self.display_order = ['engine', 'voice', 'emotion', 'speechrate']
+        self.display_order = ['voice', 'desc', 'emotion', 'engine', 'speed']
         self.refresh_from_server()
         self.update_elements()
         self.update_items()
+
+    def _on_speed_changed(self, _value=None):
+        val = round(float(self.variables['speed'].get()) * 20) / 20.0
+        val = max(0.5, min(2.0, val))
+        self.variables['speed'].set(val)
+        self.variables['speed_text'].set(f"{val:.2f}x")
+
+    def _reset_speed(self):
+        self.variables['speed'].set(1.0)
+        self.variables['speed_text'].set("1.00x")
+
+    def play_ref_sample(self):
+        """零延迟直接播放当前选中音色的参考样本 ref.wav，无需启动 TTS 服务。"""
+        vid = self.variables['voice'].get().strip()
+        info = self._voices_cache.get(vid)
+        ref_path = info.get('ref_audio', '') if info else ''
+        if not ref_path:
+            Messagebox().show_warning(
+                message=tr('当前音色没有找到本地 ref.wav 参考音频。'),
+                title=tr('无法播放'),
+                parent=self,
+            )
+            return
+        try:
+            Audio(filepath=ref_path.replace('\\', '/')).preview(None)
+        except Exception as E:
+            Messagebox().show_error(message=f"{tr('播放参考音频失败：')}\n{E}", title=tr('播放失败'), parent=self)
 
     def refresh_from_server(self):
         voices = Local_TTS_engine.fetch_voices()
@@ -159,7 +215,7 @@ class LocalVoiceArgs(VoiceArgs):
         if cur_voice and cur_voice not in self._voices_cache:
             voice_dict[f"{cur_voice} (自定义)"] = cur_voice
         if not voice_dict:
-            voice_dict['(未检测到本地TTS服务或音色库为空)'] = ''
+            voice_dict['(音色库为空，请先在 voices/ 添加音色)'] = ''
 
         self.inputs['voice'].update_dict(voice_dict)
 
@@ -172,11 +228,14 @@ class LocalVoiceArgs(VoiceArgs):
         vid = self.variables['voice'].get()
         info = self._voices_cache.get(vid)
         if info:
-            self.addition['voice'].configure(text=info.get('description', vid)[:16])
+            desc = info.get('description', '').strip()
+            tags = info.get('tags') or []
+            tag_str = f" [{' / '.join(tags)}]" if tags else ''
+            self.desc_label.configure(text=(desc or vid) + tag_str)
             if event is not None and info.get('default_engine') in ('indextts2', 'qwen3'):
                 self.variables['engine'].set(info['default_engine'])
         else:
-            self.addition['voice'].configure(text=vid or tr('(无)'))
+            self.desc_label.configure(text=vid or tr('(无)'))
 
     def get_args(self) -> dict:
         vid = self.variables['voice'].get().strip()
@@ -185,9 +244,10 @@ class LocalVoiceArgs(VoiceArgs):
         eng = self.variables['engine'].get().strip() or Local_TTS_engine.DEFAULT_ENGINE
         emo = self.variables['emotion'].get().strip() or 'neutral'
         voice_expr = f"Local::{eng}:{vid}:{emo}" if emo != 'neutral' else f"Local::{eng}:{vid}"
+        speed = float(self.variables['speed'].get())
         return {
             'voice': voice_expr,
-            'speechrate': int(self.variables['speechrate'].get()),
+            'speechrate': speed_to_speechrate(speed),
             'pitchrate': 0,
         }
 
@@ -332,9 +392,9 @@ class VoiceChooser(ttk.Frame):
         self.button_frame = ttk.Frame(master=self)
         self.buttons = {
             'confirm': ttk.Button(master=self.button_frame, bootstyle='primary', text=tr('确定'), command=self.comfirm),
-            'preview': ttk.Button(master=self.button_frame, bootstyle='primary', text=tr('试听'), command=self.preview),
-            'save': ttk.Button(master=self.button_frame, bootstyle='primary', text=tr('保存'), command=self.savefile),
-            'copy': ttk.Button(master=self.button_frame, bootstyle='primary', text=tr('复制'), command=self.copy_args),
+            'preview': ttk.Button(master=self.button_frame, bootstyle='info', text=tr('AI试听'), command=self.preview),
+            'save': ttk.Button(master=self.button_frame, bootstyle='secondary', text=tr('保存'), command=self.savefile),
+            'copy': ttk.Button(master=self.button_frame, bootstyle='secondary', text=tr('复制'), command=self.copy_args),
         }
         for keyword in self.buttons:
             self.buttons[keyword].pack(side='left', fill='x', expand=True, padx=SZ_10, ipady=SZ_5)

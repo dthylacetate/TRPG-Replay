@@ -98,13 +98,12 @@ class PasteAttributes(ttk.Frame):
                 'Bubble'    :"Bubble（气泡）",
                 'Voice'     :"Voice（音源）",
                 'SpeechRate':"SpeechRate（语速）",
-                'PitchRate' :"PitchRate（语调）",
             }
             customize = CharTable(dict_input={'tmp':clipboard_element}).get_customize()
             for item in customize:
                 self.attr_name[item] = item
             self.copyed_type = 'CSubtype'
-            return ['Animation','Bubble','Voice','SpeechRate','PitchRate'] + customize
+            return ['Animation','Bubble','Voice','SpeechRate'] + customize
         else:
             # 如果复制的是媒体
             self.attr_name = self.attribute_table[preference.lang]

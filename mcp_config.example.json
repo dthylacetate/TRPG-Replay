@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "trpg-replay": {
+      "command": "F:/code/coc/TRPG-Replay/.venv_app/Scripts/python.exe",
+      "args": [
+        "F:/code/coc/TRPG-Replay/trpg_mcp/server.py"
+      ],
+      "env": {
+        "TRPG_TTS_URL": "http://127.0.0.1:9880"
+      }
+    }
+  }
+}

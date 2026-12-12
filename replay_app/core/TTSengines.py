@@ -4,11 +4,13 @@
 
 import os
 import re
+from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 import pydub
 import requests
+import yaml
 
 from .Regexs import RE_label
 from .Exceptions import SynthesisError, WarningPrint
@@ -19,6 +21,87 @@ try:
     voice_lib = _raw_voice_lib[_raw_voice_lib['service'] == 'Beats'].copy()
 except Exception:
     voice_lib = pd.DataFrame(columns=['service', 'primary_lang', 'description_zh', 'description_en', 'avaliable_volume'])
+
+
+def speechrate_to_speed(value: int) -> float:
+    """Convert legacy SpeechRate (-500..500) to human speed multiplier (0.5x..2.0x)."""
+    try:
+        v = float(value)
+    except Exception:
+        return 1.0
+    if v == 0:
+        return 1.0
+    if v > 0:
+        return round(min(2.0, 1.0 + v / 500.0), 2)
+    return round(max(0.5, 1.0 + v / 1000.0), 2)
+
+
+def speed_to_speechrate(speed: float) -> int:
+    """Convert human speed multiplier (0.5x..2.0x) back to legacy SpeechRate int (-500..500)."""
+    s = max(0.5, min(2.0, float(speed)))
+    if abs(s - 1.0) < 0.005:
+        return 0
+    if s > 1.0:
+        return int(round((s - 1.0) * 500))
+    return int(round((s - 1.0) * 1000))
+
+
+def format_voice_display(voice: str, speech_rate: int = 0) -> str:
+    """Format character voice spec into a concise human-readable label."""
+    v = str(voice or '').strip()
+    if not v or v == 'NA':
+        return '无'
+    speed = speechrate_to_speed(speech_rate)
+    speed_tag = f" · {speed:.2g}x" if abs(speed - 1.0) >= 0.02 else ''
+    if v.startswith('Beats::'):
+        return f"节奏音:{v[7:]}"
+    try:
+        eng, vid, emo = parse_local_voice_spec(v, default_engine=Local_TTS_engine.DEFAULT_ENGINE)
+        emo_tag = f"#{emo}" if emo and emo != 'neutral' else ''
+        return f"{vid}{emo_tag} [{eng}]{speed_tag}"
+    except Exception:
+        return f"{v}{speed_tag}"
+
+
+def _scan_local_voices_dir() -> List[Dict]:
+    """Scan local voices/ directory directly so VoiceChooser works even when tts_server is offline."""
+    candidates = [
+        Path(__file__).resolve().parents[2] / 'voices',
+        Path.cwd() / 'voices',
+        Path.cwd().parent / 'voices',
+    ]
+    voices_dir = None
+    for c in candidates:
+        if c.is_dir():
+            voices_dir = c
+            break
+    if voices_dir is None:
+        return []
+
+    results: List[Dict] = []
+    for entry in sorted(voices_dir.iterdir()):
+        if not entry.is_dir() or entry.name.startswith('_') or entry.name.startswith('.'):
+            continue
+        meta_path = entry / 'meta.yaml'
+        meta = {}
+        if meta_path.is_file():
+            try:
+                with open(meta_path, 'r', encoding='utf-8') as f:
+                    meta = yaml.safe_load(f) or {}
+            except Exception:
+                meta = {}
+        ref_audio_name = meta.get('ref_audio', 'ref.wav')
+        ref_path = entry / ref_audio_name
+        results.append({
+            'id': entry.name,
+            'name': meta.get('name', entry.name),
+            'description': meta.get('description', ''),
+            'default_engine': meta.get('default_engine', 'qwen3'),
+            'tags': meta.get('tags', []),
+            'has_ref_audio': ref_path.is_file(),
+            'ref_audio': str(ref_path) if ref_path.is_file() else '',
+        })
+    return results
 
 
 def parse_local_voice_spec(
@@ -220,13 +303,20 @@ class Local_TTS_engine(TTS_engine):
 
     @classmethod
     def fetch_voices(cls) -> List[Dict]:
+        local_map = {v['id']: v for v in _scan_local_voices_dir()}
         try:
-            resp = requests.get(f"{cls.SERVER_URL.rstrip('/')}/voices", timeout=5)
+            resp = requests.get(f"{cls.SERVER_URL.rstrip('/')}/voices", timeout=3)
             if resp.status_code == 200:
-                return resp.json().get('voices', [])
+                server_voices = resp.json().get('voices', [])
+                for v in server_voices:
+                    vid = v.get('id')
+                    if vid in local_map and not v.get('ref_audio'):
+                        v['ref_audio'] = local_map[vid].get('ref_audio', '')
+                if server_voices:
+                    return server_voices
         except Exception:
             pass
-        return []
+        return list(local_map.values())
 
     @classmethod
     def fetch_emotions(cls, voice_id: Optional[str] = None) -> List[Dict]:

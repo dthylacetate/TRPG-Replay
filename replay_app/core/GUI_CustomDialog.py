@@ -148,10 +148,10 @@ def abmethod_query(master,screenzoom)->str:
     return result_args
 
 # 打开语音选择器，并把结果输出给 StringVar
-def voice_chooser(master,voice_obj:StringVar,speech_obj:IntVar,pitch_obj:IntVar,medias:dict):
+def voice_chooser(master,voice_obj:StringVar,speech_obj:IntVar,pitch_obj:IntVar=None,medias:dict=None):
     init_voice = voice_obj.get()
     init_speech = speech_obj.get()
-    init_pitch = pitch_obj.get()
+    init_pitch = pitch_obj.get() if pitch_obj is not None else 0
     dialog_window = VoiceChooserDialog(
         parent=master,
         screenzoom=master.sz,
@@ -162,14 +162,13 @@ def voice_chooser(master,voice_obj:StringVar,speech_obj:IntVar,pitch_obj:IntVar,
         medias=medias
         )
     dialog_window.show()
-    # 上传报文：NOTE: 为了操作的便捷性，这个位置先不考虑上传报文的事情。
-    # preference.post_usage()
     # 获取结果
     result_args = dialog_window.result
     if result_args:
         voice_obj.set(result_args['voice'])
         speech_obj.set(result_args['speechrate'])
-        pitch_obj.set(result_args['pitchrate'])
+        if pitch_obj is not None:
+            pitch_obj.set(result_args.get('pitchrate', 0))
         return result_args
     else:
         return None

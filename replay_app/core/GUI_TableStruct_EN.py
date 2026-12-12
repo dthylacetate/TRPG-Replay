@@ -65,7 +65,7 @@ EditTableStruct = {
                 "Content":{
                     "Voice": {
                         "ktext": "Voice:",
-                        "tooltip":"Speaker of this character.",
+                        "tooltip":"Local TTS voice & default emotion for this character.",
                         "dtext": "select",
                         "ditem": "button",
                         "valuekey": "Voice",
@@ -74,21 +74,11 @@ EditTableStruct = {
                         "default": "NA"
                     },
                     "SpeechRate": {
-                        "ktext": "SpeechRate:",
-                        "tooltip":"The speech rate for voice, range from -500 to 500. -500 and 500 represents 0.5 and 2 time the normal speed, respectively",
+                        "ktext": "Speed:",
+                        "tooltip":"Speed offset (0 = 1.0x normal speed; click 'select' to adjust with speed multiplier).",
                         "dtext": "select",
                         "ditem": "button",
                         "valuekey": "SpeechRate",
-                        "vitem": "entry",
-                        "vtype": "int",
-                        "default": 0
-                    },
-                    "PitchRate": {
-                        "ktext": "PitchRate:",
-                        "tooltip":"The pitch for voice, range from -500 to 500. -500 and 500 represents a low octave and a high octave, respectively",
-                        "dtext": "select",
-                        "ditem": "button",
-                        "valuekey": "PitchRate",
                         "vitem": "entry",
                         "vtype": "int",
                         "default": 0
@@ -120,8 +110,7 @@ EditTableStruct = {
             "Animation" :"Animation",
             "Bubble"    :"Bubble",
             "Voice"     :"Voice",
-            "SpeechRate":"SpeechRate",
-            "PitchRate" :"PitchRate"
+            "SpeechRate":"SpeechRate"
         }
     },
     # MediaDef

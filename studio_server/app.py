@@ -24,6 +24,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 REPLAY_APP_DIR = REPO_ROOT / "replay_app"
 STUDIO_WEB_DIR = REPO_ROOT / "studio_web"
 VOICES_DIR = REPO_ROOT / "voices"
+TUTORIAL_DIR = REPO_ROOT / "tutorial_project"
 SAMPLE_DIR = REPO_ROOT / "sample_project"
 CACHE_DIR = REPO_ROOT / "cache" / "studio_previews"
 TEMPLATES_DIR = REPO_ROOT / "templates"
@@ -851,7 +852,7 @@ def api_list_projects() -> Dict[str, Any]:
             pass
 
     # 2) Workspace scan
-    for root in (SAMPLE_DIR, REPO_ROOT):
+    for root in (TUTORIAL_DIR, SAMPLE_DIR, REPO_ROOT):
         if not root.is_dir():
             continue
         pattern = "*.rgpj" if root == REPO_ROOT else "**/*.rgpj"
@@ -868,7 +869,7 @@ def api_list_projects() -> Dict[str, Any]:
                 pass
             found.append({"name": title, "filename": p.name, "path": rp, "recent": False})
 
-    found.sort(key=lambda x: (0 if "rainy_bookstore" in x["filename"] else (1 if x.get("recent") else 2), x["filename"]))
+    found.sort(key=lambda x: (0 if "雾港钟楼" in x["filename"] else (1 if "rainy_bookstore" in x["filename"] else (2 if x.get("recent") else 3)), x["filename"]))
     return {"ok": True, "projects": found}
 
 

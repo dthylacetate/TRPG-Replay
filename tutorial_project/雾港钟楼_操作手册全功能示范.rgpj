@@ -1,0 +1,2073 @@
+{
+    "config": {
+        "Name": "雾港钟楼·操作手册全功能示范",
+        "Cover": "@/cover.jpg",
+        "Width": 1920,
+        "Height": 1080,
+        "frame_rate": 30,
+        "Zorder": [
+            "BG2",
+            "BG1",
+            "Am3",
+            "Am2",
+            "Am1",
+            "AmS",
+            "Bb",
+            "BbS"
+        ]
+    },
+    "mediadef": {
+        "0": {
+            "type": "comment",
+            "content": " 1. 定位对象：演示固定点、自由点、点网格、贝塞尔曲线"
+        },
+        "左立绘位": {
+            "type": "Pos",
+            "pos": [
+                150,
+                195
+            ]
+        },
+        "右立绘位": {
+            "type": "Pos",
+            "pos": [
+                1280,
+                195
+            ]
+        },
+        "中立绘位": {
+            "type": "Pos",
+            "pos": [
+                680,
+                190
+            ]
+        },
+        "可移动KP位": {
+            "type": "FreePos",
+            "pos": [
+                130,
+                195
+            ]
+        },
+        "线索展示位": {
+            "type": "Pos",
+            "pos": [
+                770,
+                175
+            ]
+        },
+        "调查员站位网格": {
+            "type": "PosGrid",
+            "pos": [
+                150,
+                195
+            ],
+            "end": [
+                1280,
+                235
+            ],
+            "x_step": 3,
+            "y_step": 2
+        },
+        "怀表飘动轨迹": {
+            "type": "BezierCurve",
+            "pos": [
+                180,
+                300
+            ],
+            "control_left": [
+                [
+                    120,
+                    -140
+                ]
+            ],
+            "control_right": [
+                [
+                    -120,
+                    -140
+                ]
+            ],
+            "anchor": [
+                [
+                    770,
+                    175
+                ]
+            ],
+            "frame_point": [
+                30
+            ],
+            "speed_formula": [
+                "sigmoid"
+            ]
+        },
+        "8": {
+            "type": "comment",
+            "content": " 2. 字体对象：演示普通字体、描边字体、富文本、血条标签"
+        },
+        "正文黑体": {
+            "type": "Text",
+            "fontfile": "./assets/SourceHanSansCN-Regular.otf",
+            "fontsize": 38,
+            "color": [
+                240,
+                242,
+                248,
+                255
+            ],
+            "line_limit": 38,
+            "label_color": "Lavender"
+        },
+        "人名金边体": {
+            "type": "StrokeText",
+            "fontfile": "./assets/SourceHanSerifSC-Heavy.otf",
+            "fontsize": 40,
+            "color": [
+                248,
+                224,
+                166,
+                255
+            ],
+            "line_limit": 12,
+            "edge_color": [
+                24,
+                18,
+                12,
+                255
+            ],
+            "edge_width": 2,
+            "projection": "SE",
+            "label_color": "Lavender"
+        },
+        "标题白体": {
+            "type": "StrokeText",
+            "fontfile": "./assets/SourceHanSerifSC-Heavy.otf",
+            "fontsize": 36,
+            "color": [
+                255,
+                255,
+                255,
+                255
+            ],
+            "line_limit": 22,
+            "edge_color": [
+                12,
+                16,
+                24,
+                255
+            ],
+            "edge_width": 2,
+            "projection": "C",
+            "label_color": "Lavender"
+        },
+        "时间副标题": {
+            "type": "Text",
+            "fontfile": "./assets/SourceHanSansCN-Regular.otf",
+            "fontsize": 24,
+            "color": [
+                224,
+                192,
+                128,
+                255
+            ],
+            "line_limit": 28,
+            "label_color": "Lavender"
+        },
+        "群聊正文": {
+            "type": "Text",
+            "fontfile": "./assets/SourceHanSansCN-Regular.otf",
+            "fontsize": 30,
+            "color": [
+                242,
+                246,
+                252,
+                255
+            ],
+            "line_limit": 15,
+            "label_color": "Cerulean"
+        },
+        "群聊人名": {
+            "type": "Text",
+            "fontfile": "./assets/SourceHanSansCN-Regular.otf",
+            "fontsize": 22,
+            "color": [
+                156,
+                212,
+                232,
+                255
+            ],
+            "line_limit": 14,
+            "label_color": "Cerulean"
+        },
+        "线索富文本": {
+            "type": "RichText",
+            "fontfile": "./assets/SourceHanSansCN-Regular.otf",
+            "fontsize": 38,
+            "color": [
+                240,
+                242,
+                248,
+                255
+            ],
+            "line_limit": 36,
+            "scale": 1.0,
+            "sub_key": [
+                "线索",
+                "骰子"
+            ],
+            "sub_icon": [
+                "@/media/ui/icon_clue.png",
+                "@/media/ui/icon_dice.png"
+            ],
+            "label_color": "Mango"
+        },
+        "HP血条标签": {
+            "type": "HPLabel",
+            "fontfile": "./assets/SourceHanSansCN-Regular.otf",
+            "fontsize": 26,
+            "color": [
+                255,
+                206,
+                206,
+                255
+            ],
+            "marker": "A/B",
+            "fg_path": "@/media/ui/hp_fg.png",
+            "bg_path": "@/media/ui/hp_bg.png",
+            "align": "left",
+            "width": 0,
+            "repeat": 2,
+            "label_color": "Rose"
+        },
+        "SAN理智标签": {
+            "type": "HPLabel",
+            "fontfile": "./assets/SourceHanSansCN-Regular.otf",
+            "fontsize": 26,
+            "color": [
+                196,
+                234,
+                255,
+                255
+            ],
+            "marker": "A/B",
+            "fg_path": "@/media/ui/san_fg.png",
+            "bg_path": "@/media/ui/san_bg.png",
+            "align": "left",
+            "width": 0,
+            "repeat": 2,
+            "label_color": "Cerulean"
+        },
+        "18": {
+            "type": "comment",
+            "content": " 3. 气泡对象：演示标准气泡、CoC多栏气球、动态气泡、聊天窗"
+        },
+        "标准AVG气泡": {
+            "type": "Bubble",
+            "filepath": "@/media/ui/bubble_avg.png",
+            "scale": 1.0,
+            "Main_Text": "$正文黑体",
+            "Header_Text": "$人名金边体",
+            "pos": [
+                120,
+                765
+            ],
+            "mt_pos": [
+                54,
+                86
+            ],
+            "mt_rotate": 0,
+            "ht_pos": [
+                64,
+                10
+            ],
+            "ht_rotate": 0,
+            "ht_target": "Name",
+            "align": "left",
+            "vertical_align": "top",
+            "head_align": "left",
+            "line_distance": 1.45,
+            "line_num_est": 4,
+            "label_color": "Iris"
+        },
+        "富文本气泡": {
+            "type": "Bubble",
+            "filepath": "@/media/ui/bubble_avg.png",
+            "scale": 1.0,
+            "Main_Text": "$线索富文本",
+            "Header_Text": "$人名金边体",
+            "pos": [
+                120,
+                765
+            ],
+            "mt_pos": [
+                54,
+                86
+            ],
+            "mt_rotate": 0,
+            "ht_pos": [
+                64,
+                10
+            ],
+            "ht_rotate": 0,
+            "ht_target": "Name",
+            "align": "left",
+            "vertical_align": "top",
+            "head_align": "left",
+            "line_distance": 1.45,
+            "line_num_est": 4,
+            "label_color": "Mango"
+        },
+        "CoC状态气球": {
+            "type": "Balloon",
+            "filepath": "@/media/ui/balloon_coc.png",
+            "scale": 1.0,
+            "Main_Text": "$正文黑体",
+            "Header_Text": [
+                "$人名金边体",
+                "$HP血条标签",
+                "$SAN理智标签"
+            ],
+            "pos": [
+                120,
+                740
+            ],
+            "mt_pos": [
+                54,
+                102
+            ],
+            "mt_rotate": 0,
+            "ht_pos": [
+                [
+                    62,
+                    16
+                ],
+                [
+                    446,
+                    28
+                ],
+                [
+                    1030,
+                    28
+                ]
+            ],
+            "ht_rotate": [
+                0,
+                0,
+                0
+            ],
+            "ht_target": [
+                "Name",
+                "HP",
+                "SAN"
+            ],
+            "align": "left",
+            "vertical_align": "top",
+            "head_align": [
+                "left",
+                "left",
+                "left"
+            ],
+            "line_distance": 1.45,
+            "line_num_est": 4,
+            "label_color": "Rose"
+        },
+        "场景标题条": {
+            "type": "Bubble",
+            "filepath": "@/media/ui/bubble_title_bar.png",
+            "scale": 1.0,
+            "Main_Text": "$标题白体",
+            "Header_Text": "$时间副标题",
+            "pos": [
+                44,
+                34
+            ],
+            "mt_pos": [
+                26,
+                48
+            ],
+            "mt_rotate": 0,
+            "ht_pos": [
+                26,
+                12
+            ],
+            "ht_rotate": 0,
+            "ht_target": "Name",
+            "align": "left",
+            "vertical_align": "top",
+            "head_align": "left",
+            "line_distance": 1.2,
+            "line_num_est": 2,
+            "label_color": "Tan"
+        },
+        "群聊气泡左": {
+            "type": "DynamicBubble",
+            "filepath": "@/media/ui/chat_bubble_left.png",
+            "scale": 1.0,
+            "Main_Text": "$群聊正文",
+            "Header_Text": "$群聊人名",
+            "pos": [
+                0,
+                0
+            ],
+            "mt_pos": [
+                24,
+                44
+            ],
+            "mt_end": [
+                490,
+                96
+            ],
+            "ht_pos": [
+                24,
+                10
+            ],
+            "ht_target": "Name",
+            "fill_mode": "stretch",
+            "fit_axis": "vertical",
+            "line_distance": 1.35,
+            "label_color": "Cerulean"
+        },
+        "群聊气泡右": {
+            "type": "DynamicBubble",
+            "filepath": "@/media/ui/chat_bubble_right.png",
+            "scale": 1.0,
+            "Main_Text": "$群聊正文",
+            "Header_Text": "$群聊人名",
+            "pos": [
+                0,
+                0
+            ],
+            "mt_pos": [
+                24,
+                44
+            ],
+            "mt_end": [
+                490,
+                96
+            ],
+            "ht_pos": [
+                24,
+                10
+            ],
+            "ht_target": "Name",
+            "fill_mode": "stretch",
+            "fit_axis": "vertical",
+            "line_distance": 1.35,
+            "label_color": "Teal"
+        },
+        "调查员群聊窗": {
+            "type": "ChatWindow",
+            "filepath": "@/media/ui/chat_window_bg.png",
+            "scale": 1.0,
+            "sub_key": [
+                "陆沉",
+                "苏青",
+                "白鸦"
+            ],
+            "sub_Bubble": [
+                "$群聊气泡右",
+                "$群聊气泡左",
+                "$群聊气泡左"
+            ],
+            "sub_Anime": [
+                "$陆沉头像",
+                "$苏青头像",
+                "$白鸦头像"
+            ],
+            "sub_align": [
+                "right",
+                "left",
+                "left"
+            ],
+            "pos": [
+                520,
+                70
+            ],
+            "sub_pos": [
+                128,
+                98
+            ],
+            "sub_end": [
+                752,
+                904
+            ],
+            "am_left": 22,
+            "am_right": 858,
+            "sub_distance": 24,
+            "label_color": "Cerulean"
+        },
+        "26": {
+            "type": "comment",
+            "content": " 4. 立绘与道具对象"
+        },
+        "陆沉立绘": {
+            "type": "Animation",
+            "filepath": "@/media/char/char_luchen_normal.png",
+            "scale": 1.0,
+            "pos": "$左立绘位",
+            "tick": 1,
+            "loop": true,
+            "label_color": "Caribbean"
+        },
+        "陆沉惊恐立绘": {
+            "type": "Animation",
+            "filepath": "@/media/char/char_luchen_shock.png",
+            "scale": 1.0,
+            "pos": "$左立绘位",
+            "tick": 1,
+            "loop": true,
+            "label_color": "Rose"
+        },
+        "苏青立绘": {
+            "type": "Animation",
+            "filepath": "@/media/char/char_suqing_normal.png",
+            "scale": 1.0,
+            "pos": "$右立绘位",
+            "tick": 1,
+            "loop": true,
+            "label_color": "Forest"
+        },
+        "白鸦立绘": {
+            "type": "Animation",
+            "filepath": "@/media/char/char_kp_baiya.png",
+            "scale": 1.0,
+            "pos": "$可移动KP位",
+            "tick": 1,
+            "loop": true,
+            "label_color": "Purple"
+        },
+        "线索怀表": {
+            "type": "Animation",
+            "filepath": "@/media/ui/prop_pocket_watch.png",
+            "scale": 1.0,
+            "pos": "$线索展示位",
+            "tick": 1,
+            "loop": true,
+            "label_color": "Mango"
+        },
+        "陆沉头像": {
+            "type": "Animation",
+            "filepath": "@/media/char/avatar_luchen.png",
+            "scale": 1.0,
+            "pos": [
+                0,
+                0
+            ],
+            "tick": 1,
+            "loop": true,
+            "label_color": "Caribbean"
+        },
+        "苏青头像": {
+            "type": "Animation",
+            "filepath": "@/media/char/avatar_suqing.png",
+            "scale": 1.0,
+            "pos": [
+                0,
+                0
+            ],
+            "tick": 1,
+            "loop": true,
+            "label_color": "Forest"
+        },
+        "白鸦头像": {
+            "type": "Animation",
+            "filepath": "@/media/char/avatar_baiya.png",
+            "scale": 1.0,
+            "pos": [
+                0,
+                0
+            ],
+            "tick": 1,
+            "loop": true,
+            "label_color": "Purple"
+        },
+        "35": {
+            "type": "comment",
+            "content": " 5. 背景场景对象"
+        },
+        "雾港电车站": {
+            "type": "Background",
+            "filepath": "@/media/bg/bg_mist_station.jpg",
+            "scale": 1.0,
+            "pos": [
+                0,
+                0
+            ],
+            "label_color": "Violet"
+        },
+        "午夜电车厢": {
+            "type": "Background",
+            "filepath": "@/media/bg/bg_tram_interior.jpg",
+            "scale": 1.0,
+            "pos": [
+                0,
+                0
+            ],
+            "label_color": "Violet"
+        },
+        "钟楼齿轮厅": {
+            "type": "Background",
+            "filepath": "@/media/bg/bg_clocktower_hall.jpg",
+            "scale": 1.0,
+            "pos": [
+                0,
+                0
+            ],
+            "label_color": "Violet"
+        },
+        "39": {
+            "type": "comment",
+            "content": " 6. 原创 BGM 与跑团音效对象"
+        },
+        "雾港夜车BGM": {
+            "type": "BGM",
+            "filepath": "@/media/audio/bgm_mist_tram.ogg",
+            "volume": 38,
+            "loop": true,
+            "label_color": "Forest"
+        },
+        "钟楼悬疑BGM": {
+            "type": "BGM",
+            "filepath": "@/media/audio/bgm_clocktower_tension.ogg",
+            "volume": 40,
+            "loop": true,
+            "label_color": "Forest"
+        },
+        "SE_电车铃": {
+            "type": "Audio",
+            "filepath": "@/media/audio/se_bell.wav",
+            "volume": 85,
+            "label_color": "Green"
+        },
+        "SE_远雷": {
+            "type": "Audio",
+            "filepath": "@/media/audio/se_thunder.wav",
+            "volume": 90,
+            "label_color": "Green"
+        },
+        "SE_午夜钟声": {
+            "type": "Audio",
+            "filepath": "@/media/audio/se_clock_chime.wav",
+            "volume": 90,
+            "label_color": "Green"
+        }
+    },
+    "chartab": {
+        "白鸦.default": {
+            "Name": "白鸦",
+            "Subtype": "default",
+            "Animation": "白鸦立绘",
+            "Bubble": "标准AVG气泡",
+            "Voice": "local::indextts2::kp_calm::neutral",
+            "SpeechRate": 0,
+            "PitchRate": 0,
+            "HP": "10/10",
+            "SAN": "9/10"
+        },
+        "白鸦.富文本": {
+            "Name": "白鸦",
+            "Subtype": "富文本",
+            "Animation": "白鸦立绘",
+            "Bubble": "富文本气泡",
+            "Voice": "local::indextts2::kp_calm::neutral",
+            "SpeechRate": 0,
+            "PitchRate": 0,
+            "HP": "10/10",
+            "SAN": "9/10"
+        },
+        "白鸦.群聊": {
+            "Name": "白鸦",
+            "Subtype": "群聊",
+            "Animation": "NA",
+            "Bubble": "调查员群聊窗:白鸦",
+            "Voice": "local::indextts2::kp_calm::neutral",
+            "SpeechRate": 0,
+            "PitchRate": 0,
+            "HP": "10/10",
+            "SAN": "9/10"
+        },
+        "陆沉.default": {
+            "Name": "陆沉",
+            "Subtype": "default",
+            "Animation": "陆沉立绘",
+            "Bubble": "标准AVG气泡",
+            "Voice": "local::indextts2::detective_uncle::neutral",
+            "SpeechRate": 0,
+            "PitchRate": 0,
+            "HP": "8/10",
+            "SAN": "7/10"
+        },
+        "陆沉.状态框": {
+            "Name": "陆沉",
+            "Subtype": "状态框",
+            "Animation": "陆沉立绘",
+            "Bubble": "CoC状态气球",
+            "Voice": "local::indextts2::detective_uncle::neutral",
+            "SpeechRate": 0,
+            "PitchRate": 0,
+            "HP": "8/10",
+            "SAN": "7/10"
+        },
+        "陆沉.惊恐": {
+            "Name": "陆沉",
+            "Subtype": "惊恐",
+            "Animation": "陆沉惊恐立绘",
+            "Bubble": "CoC状态气球",
+            "Voice": "local::indextts2::detective_uncle::fear",
+            "SpeechRate": 20,
+            "PitchRate": 0,
+            "HP": "6/10",
+            "SAN": "5/10"
+        },
+        "陆沉.群聊": {
+            "Name": "陆沉",
+            "Subtype": "群聊",
+            "Animation": "NA",
+            "Bubble": "调查员群聊窗:陆沉",
+            "Voice": "local::indextts2::detective_uncle::neutral",
+            "SpeechRate": 0,
+            "PitchRate": 0,
+            "HP": "8/10",
+            "SAN": "7/10"
+        },
+        "苏青.default": {
+            "Name": "苏青",
+            "Subtype": "default",
+            "Animation": "苏青立绘",
+            "Bubble": "标准AVG气泡",
+            "Voice": "local::indextts2::lady_gentle::neutral",
+            "SpeechRate": 0,
+            "PitchRate": 0,
+            "HP": "9/10",
+            "SAN": "8/10"
+        },
+        "苏青.状态框": {
+            "Name": "苏青",
+            "Subtype": "状态框",
+            "Animation": "苏青立绘",
+            "Bubble": "CoC状态气球",
+            "Voice": "local::indextts2::lady_gentle::neutral",
+            "SpeechRate": 0,
+            "PitchRate": 0,
+            "HP": "9/10",
+            "SAN": "8/10"
+        },
+        "苏青.群聊": {
+            "Name": "苏青",
+            "Subtype": "群聊",
+            "Animation": "NA",
+            "Bubble": "调查员群聊窗:苏青",
+            "Voice": "local::indextts2::lady_gentle::neutral",
+            "SpeechRate": 0,
+            "PitchRate": 0,
+            "HP": "9/10",
+            "SAN": "8/10"
+        }
+    },
+    "logfile": {
+        "01_基础对话与多人同框": {
+            "0": {
+                "type": "comment",
+                "content": " ============================================================"
+            },
+            "1": {
+                "type": "comment",
+                "content": " 教程 01：基础对话、多人同框、背景切换、BGM、非发言人变暗与留白"
+            },
+            "2": {
+                "type": "comment",
+                "content": " 对应手册：第 1 章（核心概念）、第 4 章（标准气泡）、第 6 章（BGM与音效）"
+            },
+            "3": {
+                "type": "comment",
+                "content": " 本剧本无需配音即可直接预览单帧、导出 MP4 或导出 PR 工程！"
+            },
+            "4": {
+                "type": "comment",
+                "content": " ============================================================"
+            },
+            "5": {
+                "type": "set",
+                "target": "am_method_default",
+                "value_type": "method",
+                "value": {
+                    "method": "cross",
+                    "method_dur": 12
+                }
+            },
+            "6": {
+                "type": "set",
+                "target": "bb_method_default",
+                "value_type": "method",
+                "value": {
+                    "method": "cross",
+                    "method_dur": 8
+                }
+            },
+            "7": {
+                "type": "set",
+                "target": "tx_method_default",
+                "value_type": "method",
+                "value": {
+                    "method": "w2w",
+                    "method_dur": 2
+                }
+            },
+            "8": {
+                "type": "set",
+                "target": "secondary_brightness",
+                "value_type": "digit",
+                "value": 62
+            },
+            "9": {
+                "type": "set",
+                "target": "speech_speed",
+                "value_type": "digit",
+                "value": 240
+            },
+            "10": {
+                "type": "music",
+                "value": "雾港夜车BGM"
+            },
+            "11": {
+                "type": "background",
+                "bg_method": {
+                    "method": "black",
+                    "method_dur": 30
+                },
+                "object": "雾港电车站"
+            },
+            "12": {
+                "type": "bubble",
+                "bb_method": {
+                    "method": "cross",
+                    "method_dur": 15
+                },
+                "object": {
+                    "bubble": "场景标题条",
+                    "header_text": "11月19日 23:54 · 雾港",
+                    "main_text": "雾港旧电车站 · 末班车",
+                    "tx_method": {
+                        "method": "all",
+                        "method_dur": 0
+                    }
+                }
+            },
+            "13": {
+                "type": "wait",
+                "time": 20
+            },
+            "14": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "白鸦",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "^浓重的海雾吞没了滨海铁轨，煤气路灯在冷雾里晕开暖黄的光。#远处，一辆墨绿漆皮的老式电车正缓缓驶入站台。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "0": {
+                        "sound": "SE_电车铃",
+                        "delay": 4
+                    }
+                }
+            },
+            "15": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "陆沉",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "奇怪……这班电车不是早在三年前钟楼失火那天就停运了吗？",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "16": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "苏青",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    },
+                    "1": {
+                        "name": "陆沉",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "^我刚核对过市政档案馆的旧时刻表。#上面写着「零点零分·终到雾港钟楼」，但发车间隔被红墨水划掉了。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "17": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "陆沉",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    },
+                    "1": {
+                        "name": "苏青",
+                        "subtype": "default",
+                        "alpha": 85,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "^多人同框示范：[陆沉,苏青(85)] 排第一位的说话，#非发言人自动按 secondary_brightness 压暗，还能单独设透明度！",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "18": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "白鸦",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "车门发出沉闷的摩擦声滑开，车厢里空无一人，只有壁灯在摇晃。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "19": {
+                "type": "background",
+                "bg_method": {
+                    "method": "cross",
+                    "method_dur": 24
+                },
+                "object": "午夜电车厢"
+            },
+            "20": {
+                "type": "bubble",
+                "bb_method": {
+                    "method": "cross",
+                    "method_dur": 12
+                },
+                "object": {
+                    "bubble": "场景标题条",
+                    "header_text": "11月19日 23:58 · 车厢内",
+                    "main_text": "无人驾驶的末班电车",
+                    "tx_method": {
+                        "method": "all",
+                        "method_dur": 0
+                    }
+                }
+            },
+            "21": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "陆沉",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    },
+                    "1": {
+                        "name": "苏青",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "上车吧。委托人留下的最后一条线索，就在车厢尽头。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "22": {
+                "type": "music",
+                "value": "stop"
+            }
+        },
+        "02_跑团检定与气球状态栏": {
+            "0": {
+                "type": "comment",
+                "content": " ============================================================"
+            },
+            "1": {
+                "type": "comment",
+                "content": " 教程 02：CoC 气球(Balloon)多头文本 + 血条标签(HPLabel) + <dice>: + <hitpoint>: + <table:>"
+            },
+            "2": {
+                "type": "comment",
+                "content": " 对应手册：第 3 章（血条标签）、第 4 章（气泡 vs 气球）、第 7 章（自定义列联动）"
+            },
+            "3": {
+                "type": "comment",
+                "content": " 看点：观察对话框右上角的 HP 红色宝石条与 SAN 蓝色宝石条如何随剧情实时扣减！"
+            },
+            "4": {
+                "type": "comment",
+                "content": " ============================================================"
+            },
+            "5": {
+                "type": "set",
+                "target": "am_method_default",
+                "value_type": "method",
+                "value": {
+                    "method": "cross",
+                    "method_dur": 10
+                }
+            },
+            "6": {
+                "type": "set",
+                "target": "secondary_brightness",
+                "value_type": "digit",
+                "value": 65
+            },
+            "7": {
+                "type": "music",
+                "value": "钟楼悬疑BGM"
+            },
+            "8": {
+                "type": "background",
+                "bg_method": {
+                    "method": "black",
+                    "method_dur": 24
+                },
+                "object": "钟楼齿轮厅"
+            },
+            "9": {
+                "type": "bubble",
+                "bb_method": {
+                    "method": "cross",
+                    "method_dur": 12
+                },
+                "object": {
+                    "bubble": "场景标题条",
+                    "header_text": "00:00 · 雾港钟楼顶层",
+                    "main_text": "巨大铜齿轮仍在逆向运转",
+                    "tx_method": {
+                        "method": "all",
+                        "method_dur": 0
+                    }
+                }
+            },
+            "10": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "陆沉",
+                        "subtype": "状态框",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    },
+                    "1": {
+                        "name": "苏青",
+                        "subtype": "状态框",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "^注意右上角！这里使用的是「气球 (Balloon)」，#它同时挂了 3 个头文本：名字 + HP血条标签 + SAN理智标签。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "11": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "白鸦",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "^巨大的黄铜钟摆突然停在半空，表盘玻璃映出一张陌生倒影。#两位调查员，请先过一个「侦查」检定！",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "12": {
+                "type": "comment",
+                "content": " --- 原生掷骰动画：支持单行同时展示多个骰子 (检定名, 骰面, 阈值, 出目) ---"
+            },
+            "13": {
+                "type": "dice",
+                "dice_set": {
+                    "0": {
+                        "content": "陆沉·侦查",
+                        "dicemax": 100,
+                        "face": 24,
+                        "check": 65
+                    },
+                    "1": {
+                        "content": "苏青·侦查",
+                        "dicemax": 100,
+                        "face": 89,
+                        "check": 70
+                    }
+                }
+            },
+            "14": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "陆沉",
+                        "subtype": "状态框",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    },
+                    "1": {
+                        "name": "苏青",
+                        "subtype": "状态框",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "24/65 成功！我看见齿轮缝隙里卡着一块裂开表盘的黄铜怀表！",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "15": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "白鸦",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "^就在陆沉伸手去够怀表时，断裂的发条猛然弹起划伤了他的左臂！#与此同时，午夜钟声在头顶炸响，理智受到剧烈冲击！",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "0": {
+                        "sound": "SE_午夜钟声",
+                        "delay": 0
+                    }
+                }
+            },
+            "16": {
+                "type": "comment",
+                "content": " --- 原生扣血动画：<hitpoint>:(标题, 最大值, 变化前, 变化后) ---"
+            },
+            "17": {
+                "type": "hitpoint",
+                "content": "陆沉 HP 伤害结算",
+                "hp_max": 10,
+                "hp_begin": 8,
+                "hp_end": 6
+            },
+            "18": {
+                "type": "comment",
+                "content": " --- 使用 <table:角色名.差分.列名>:新值 实时改写角色表自定义列 ---"
+            },
+            "19": {
+                "type": "table",
+                "target": {
+                    "name": "陆沉",
+                    "subtype": "惊恐",
+                    "column": "HP"
+                },
+                "value": "6/10"
+            },
+            "20": {
+                "type": "table",
+                "target": {
+                    "name": "陆沉",
+                    "subtype": "惊恐",
+                    "column": "SAN"
+                },
+                "value": "5/10"
+            },
+            "21": {
+                "type": "table",
+                "target": {
+                    "name": "陆沉",
+                    "subtype": "状态框",
+                    "column": "HP"
+                },
+                "value": "6/10"
+            },
+            "22": {
+                "type": "table",
+                "target": {
+                    "name": "陆沉",
+                    "subtype": "状态框",
+                    "column": "SAN"
+                },
+                "value": "5/10"
+            },
+            "23": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "陆沉",
+                        "subtype": "惊恐",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    },
+                    "1": {
+                        "name": "苏青",
+                        "subtype": "状态框",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "replace_shake_left_45",
+                    "method_dur": 10
+                },
+                "content": "^嘶……这发条怎么还在自己往回绞？！#快看右上角，我的 HP 和 SAN 状态条已经实时降为 6/10 与 5/10！",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "24": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "苏青",
+                        "subtype": "状态框",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    },
+                    "1": {
+                        "name": "陆沉",
+                        "subtype": "惊恐",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "别碰主轴！我立刻给你包扎，先退到安全区！",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            }
+        },
+        "03_动态走位与特效组合": {
+            "0": {
+                "type": "comment",
+                "content": " ============================================================"
+            },
+            "1": {
+                "type": "comment",
+                "content": " 教程 03：自由点(FreePos) + <move:> + 常驻道具层<animation> + 5维切换特效组合 + 音效延迟"
+            },
+            "2": {
+                "type": "comment",
+                "content": " 对应手册：第 2 章（定位系统）、第 5 章（立绘层）、指令集（ab_method / tx_method）"
+            },
+            "3": {
+                "type": "comment",
+                "content": " ============================================================"
+            },
+            "4": {
+                "type": "set",
+                "target": "am_method_default",
+                "value_type": "method",
+                "value": {
+                    "method": "cross",
+                    "method_dur": 10
+                }
+            },
+            "5": {
+                "type": "set",
+                "target": "secondary_brightness",
+                "value_type": "digit",
+                "value": 68
+            },
+            "6": {
+                "type": "music",
+                "value": "雾港夜车BGM"
+            },
+            "7": {
+                "type": "background",
+                "bg_method": {
+                    "method": "black",
+                    "method_dur": 20
+                },
+                "object": "午夜电车厢"
+            },
+            "8": {
+                "type": "bubble",
+                "bb_method": {
+                    "method": "cross",
+                    "method_dur": 12
+                },
+                "object": {
+                    "bubble": "场景标题条",
+                    "header_text": "演出示范 · 动态走位与特效",
+                    "main_text": "自由点与常驻线索道具",
+                    "tx_method": {
+                        "method": "all",
+                        "method_dur": 0
+                    }
+                }
+            },
+            "9": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "白鸦",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "^我现在绑定的是「自由点 (可移动KP位)」，初始在画面左侧 (130, 195)。#下一句，我们用 move 指令把我移动到画面正中央！",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "10": {
+                "type": "move",
+                "target": "可移动KP位",
+                "value": {
+                    "pos1": [
+                        660,
+                        195
+                    ],
+                    "operator": null,
+                    "pos2": null
+                }
+            },
+            "11": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "白鸦",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "cross_leap_up_minor_in",
+                    "method_dur": 14
+                },
+                "content": "^看！只改了自由点坐标，立绘就自动站到画面正中，#同时叠加了交叉溶解与短距离向上跳入特效！",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "12": {
+                "type": "comment",
+                "content": " --- 相对位移运算：在自由点当前位置基础上再往右移 480 像素 ---"
+            },
+            "13": {
+                "type": "move",
+                "target": "可移动KP位",
+                "value": {
+                    "pos1": "$可移动KP位",
+                    "operator": "+",
+                    "pos2": [
+                        480,
+                        0
+                    ]
+                }
+            },
+            "14": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "白鸦",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "还可以用「可移动KP位+(480,0)」做相对位移，我现在滑到了画面右侧！",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "15": {
+                "type": "comment",
+                "content": " --- 使用 <animation> 在常驻立绘层 (AmS) 放置线索特写，不会随对话切换消失 ---"
+            },
+            "16": {
+                "type": "animation",
+                "am_method": {
+                    "method": "cross_leap_down_minor_in",
+                    "method_dur": 15
+                },
+                "object": "线索怀表"
+            },
+            "17": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "陆沉",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "现在画面上方出现了一块停在 11:58 的裂纹怀表，放在常驻立绘层上。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "0": {
+                        "sound": "SE_远雷",
+                        "delay": 6
+                    }
+                }
+            },
+            "18": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "苏青",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    },
+                    "1": {
+                        "name": "陆沉",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "^即使现在换我说话，常驻层上的怀表特写依然稳稳留在画面中央，#直到用 NA 指令清除才会撤掉！",
+                "tx_method": {
+                    "method": "l2l",
+                    "method_dur": 10
+                },
+                "sound_set": {}
+            },
+            "19": {
+                "type": "animation",
+                "am_method": {
+                    "method": "cross",
+                    "method_dur": 12
+                },
+                "object": null
+            },
+            "20": {
+                "type": "move",
+                "target": "可移动KP位",
+                "value": {
+                    "pos1": [
+                        130,
+                        195
+                    ],
+                    "operator": null,
+                    "pos2": null
+                }
+            },
+            "21": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "白鸦",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "怀表已撤下，自由点也复位回左侧。这就是常驻图层与自由点的威力！",
+                "tx_method": {
+                    "method": "w2w",
+                    "method_dur": 1
+                },
+                "sound_set": {}
+            }
+        },
+        "04_群聊聊天窗与富文本": {
+            "0": {
+                "type": "comment",
+                "content": " ============================================================"
+            },
+            "1": {
+                "type": "comment",
+                "content": " 教程 04：聊天窗(ChatWindow) + 动态气泡(DynamicBubble) + <clear>: + 富文本(RichText)"
+            },
+            "2": {
+                "type": "comment",
+                "content": " 对应手册：第 3 章（富文本图标替换）、第 4 章（动态气泡与聊天窗）"
+            },
+            "3": {
+                "type": "comment",
+                "content": " ============================================================"
+            },
+            "4": {
+                "type": "set",
+                "target": "am_method_default",
+                "value_type": "method",
+                "value": {
+                    "method": "cross",
+                    "method_dur": 8
+                }
+            },
+            "5": {
+                "type": "music",
+                "value": "雾港夜车BGM"
+            },
+            "6": {
+                "type": "background",
+                "bg_method": {
+                    "method": "black",
+                    "method_dur": 20
+                },
+                "object": "雾港电车站"
+            },
+            "7": {
+                "type": "bubble",
+                "bb_method": {
+                    "method": "cross",
+                    "method_dur": 10
+                },
+                "object": {
+                    "bubble": "场景标题条",
+                    "header_text": "演出示范 · 群聊窗口",
+                    "main_text": "聊天窗与动态气泡滚动",
+                    "tx_method": {
+                        "method": "all",
+                        "method_dur": 0
+                    }
+                }
+            },
+            "8": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "苏青",
+                        "subtype": "群聊",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "陆沉，你到旧电车站了吗？海雾越来越大了。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "9": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "陆沉",
+                        "subtype": "群聊",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "刚到站台，表盘显示 23:54，铁轨尽头有车灯亮了。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "0": {
+                        "sound": "SE_电车铃",
+                        "delay": 0
+                    }
+                }
+            },
+            "10": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "白鸦",
+                        "subtype": "群聊",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "【系统提示】雾港末班电车已进站，当前车厢乘客数：0。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "11": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "苏青",
+                        "subtype": "群聊",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "等我两分钟！我带上档案袋马上跑过来，别一个人先上车！",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "12": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "陆沉",
+                        "subtype": "群聊",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "放心，我先拍一张站台时刻表发群里——等等，车门自己开了。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "13": {
+                "type": "wait",
+                "time": 25
+            },
+            "14": {
+                "type": "comment",
+                "content": " --- 使用 <clear>:聊天窗对象名 清空群聊历史消息 ---"
+            },
+            "15": {
+                "type": "clear",
+                "object": "调查员群聊窗"
+            },
+            "16": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "白鸦",
+                        "subtype": "群聊",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "刚才用 clear 清空了旧消息，现在是全新的第二屏聊天记录！",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            },
+            "17": {
+                "type": "comment",
+                "content": " --- 切换到富文本气泡，演示 RichText 图标替换与内联排版 ---"
+            },
+            "18": {
+                "type": "bubble",
+                "bb_method": {
+                    "method": "cross",
+                    "method_dur": 10
+                },
+                "object": {
+                    "bubble": "场景标题条",
+                    "header_text": "演出示范 · 富文本",
+                    "main_text": "行内无缝嵌入线索图标",
+                    "tx_method": {
+                        "method": "all",
+                        "method_dur": 0
+                    }
+                }
+            },
+            "19": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "白鸦",
+                        "subtype": "富文本",
+                        "alpha": null,
+                        "emotion": null,
+                        "seed": null
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "下面演示「富文本 (RichText)」：在媒体库配置图标替换后，台词中出现 [线索] 或 [骰子] 时，就能在文字里无缝嵌入自定义图标！",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {}
+            }
+        },
+        "05_本地TTS情绪与抽卡实战": {
+            "0": {
+                "type": "comment",
+                "content": " ============================================================"
+            },
+            "1": {
+                "type": "comment",
+                "content": " 教程 05：本地双引擎离线 TTS 情绪标签、抽卡种子、多音字指定读音与海豹骰注释规范"
+            },
+            "2": {
+                "type": "comment",
+                "content": " 对应手册：第 7 章（本地离线配音）、第 8 章（跑团记录解析）、第 9 章（进阶技巧）"
+            },
+            "3": {
+                "type": "comment",
+                "content": " 提示：本剧本保留了 {*} 待合成标记，启动本地 TTS 服务后可直接点击「一键合成」体验！"
+            },
+            "4": {
+                "type": "comment",
+                "content": " ============================================================"
+            },
+            "5": {
+                "type": "comment",
+                "content": " [场外] （陆沉PL：这句我想要那种压低声音、有点发毛的感觉，KP帮我加个情绪标签吧）"
+            },
+            "6": {
+                "type": "comment",
+                "content": " [骰子指令] 陆沉：.ra 聆听"
+            },
+            "7": {
+                "type": "comment",
+                "content": " [骰娘播报] 陆沉进行聆听检定：D100=12/55 困难成功"
+            },
+            "8": {
+                "type": "set",
+                "target": "am_method_default",
+                "value_type": "method",
+                "value": {
+                    "method": "cross",
+                    "method_dur": 10
+                }
+            },
+            "9": {
+                "type": "set",
+                "target": "secondary_brightness",
+                "value_type": "digit",
+                "value": 62
+            },
+            "10": {
+                "type": "music",
+                "value": "钟楼悬疑BGM"
+            },
+            "11": {
+                "type": "background",
+                "bg_method": {
+                    "method": "black",
+                    "method_dur": 24
+                },
+                "object": "钟楼齿轮厅"
+            },
+            "12": {
+                "type": "bubble",
+                "bb_method": {
+                    "method": "cross",
+                    "method_dur": 12
+                },
+                "object": {
+                    "bubble": "场景标题条",
+                    "header_text": "00:01 · 本地离线 TTS 示范",
+                    "main_text": "行内 #情绪 + seed 抽卡 + {*指定读音}",
+                    "tx_method": {
+                        "method": "all",
+                        "method_dur": 0
+                    }
+                }
+            },
+            "13": {
+                "type": "dice",
+                "dice_set": {
+                    "0": {
+                        "content": "陆沉·聆听",
+                        "dicemax": 100,
+                        "face": 12,
+                        "check": 55
+                    }
+                }
+            },
+            "14": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "白鸦",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": "neutral",
+                        "seed": 42
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "困难成功。在齿轮轰鸣的间隙里，你听见表盘背面传来一阵极轻的敲击声。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "{*}": {
+                        "sound": null,
+                        "time": null
+                    }
+                }
+            },
+            "15": {
+                "type": "comment",
+                "content": " --- 行内 #whisper（低语情绪）+ seed=108（固定抽卡种子）---"
+            },
+            "16": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "陆沉",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": "whisper",
+                        "seed": 108
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "嘘……别出声，有人被关在钟楼表盘后面。",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "{*}": {
+                        "sound": null,
+                        "time": null
+                    }
+                }
+            },
+            "17": {
+                "type": "comment",
+                "content": " --- 行内 #fear（惊恐情绪）+ {*指定朗读文本} 解决省略号/感叹号或生僻字读音 ---"
+            },
+            "18": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "苏青",
+                        "subtype": "default",
+                        "alpha": null,
+                        "emotion": "fear",
+                        "seed": 7
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "……？！门锁从外面焊死了，那敲门的是谁？！",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "{*}": {
+                        "sound": null,
+                        "time": null,
+                        "specified_speech": "呃，什么？！门锁从外面焊死了，那敲门的是谁？！"
+                    }
+                }
+            },
+            "19": {
+                "type": "comment",
+                "content": " --- 同一角色换 seed=99 即可重抽不同演绎，不满意可在分镜表直接点单句重抽 ---"
+            },
+            "20": {
+                "type": "dialog",
+                "charactor_set": {
+                    "0": {
+                        "name": "陆沉",
+                        "subtype": "惊恐",
+                        "alpha": null,
+                        "emotion": "angry",
+                        "seed": 99
+                    }
+                },
+                "ab_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "content": "管它是谁，先撬开检修口再说！",
+                "tx_method": {
+                    "method": "default",
+                    "method_dur": "default"
+                },
+                "sound_set": {
+                    "{*}": {
+                        "sound": null,
+                        "time": null
+                    },
+                    "0": {
+                        "sound": "SE_远雷",
+                        "delay": 5
+                    }
+                }
+            }
+        }
+    }
+}

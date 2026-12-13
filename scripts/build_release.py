@@ -106,14 +106,14 @@ def build_release(version: str = DEFAULT_VERSION) -> Path:
         return not is_dir and p.parent == (REPO_ROOT / "replay_app") and p.name.lower() in ("ffmpeg.exe", "ffprobe.exe")
 
     def ignore_sample(p: Path, is_dir: bool) -> bool:
-        if is_dir and p.name in ("audio", "audio_shiyi", "backup", "previews", "voice"):
+        if is_dir and p.parent == (REPO_ROOT / "sample_project") and p.name in ("audio", "audio_shiyi", "backup", "previews", "voice"):
             return True
-        if not is_dir and p.name == "shiyi_bookstore.rgpj":
+        if not is_dir and p.parent == (REPO_ROOT / "sample_project") and p.name == "shiyi_bookstore.rgpj":
             return True
         return False
 
     def ignore_tutorial(p: Path, is_dir: bool) -> bool:
-        return is_dir and p.name in ("audio", "previews")
+        return is_dir and p.parent == (REPO_ROOT / "tutorial_project") and p.name in ("audio", "previews")
 
     def ignore_voices(p: Path, is_dir: bool) -> bool:
         return is_dir and p.name.startswith("_tmp_")

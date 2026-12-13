@@ -626,9 +626,12 @@ def _save_rgpj(proj_file: Path, data: Dict[str, Any]) -> None:
     proj_file.write_text(json.dumps(data, ensure_ascii=False, indent=4), encoding="utf-8")
 
 
+RECENT_PROJECTS_PATH = REPO_ROOT / "cache" / "recent_projects.json"
+
+
 def _record_recent_project(name: str, path: str) -> None:
     try:
-        recent_file = Path(os.path.expanduser("~")) / ".rplgen" / "recent_project.json"
+        recent_file = RECENT_PROJECTS_PATH
         recent_file.parent.mkdir(parents=True, exist_ok=True)
         items: List[Dict[str, Any]] = []
         if recent_file.is_file():
@@ -963,8 +966,8 @@ def api_list_projects() -> Dict[str, Any]:
     found: List[Dict[str, Any]] = []
     seen = set()
 
-    # 1) Recent projects from ~/.rplgen/recent_project.json
-    recent_file = Path(os.path.expanduser("~")) / ".rplgen" / "recent_project.json"
+    # 1) Installation-local recent projects from cache/recent_projects.json
+    recent_file = RECENT_PROJECTS_PATH
     if recent_file.is_file():
         try:
             raw = json.loads(recent_file.read_text(encoding="utf-8"))
@@ -979,7 +982,8 @@ def api_list_projects() -> Dict[str, Any]:
         except Exception:
             pass
 
-    # 2) Workspace scan
+    # 2) Workspace scan (tutorial project prioritized cleanly when no recent history exists)
+    workspace_items: List[Dict[str, Any]] = []
     for root in (TUTORIAL_DIR, SAMPLE_DIR, REPO_ROOT):
         if not root.is_dir():
             continue
@@ -995,9 +999,12 @@ def api_list_projects() -> Dict[str, Any]:
                 title = (d.get("config") or {}).get("Name") or p.stem
             except Exception:
                 pass
-            found.append({"name": title, "filename": p.name, "path": rp, "recent": False})
+            workspace_items.append({"name": title, "filename": p.name, "path": rp, "recent": False})
 
-    found.sort(key=lambda x: (0 if "雾港钟楼" in x["filename"] else (1 if "rainy_bookstore" in x["filename"] else (2 if x.get("recent") else 3)), x["filename"]))
+    workspace_items.sort(
+        key=lambda x: (0 if "雾港钟楼" in x["filename"] else (1 if "rainy_bookstore" in x["filename"] else 2), x["filename"])
+    )
+    found.extend(workspace_items)
     return {"ok": True, "projects": found}
 
 
@@ -1981,6 +1988,9 @@ def api_preview_play(req: PlayPreviewReq) -> Dict[str, Any]:
 
     runner = Path(__file__).resolve().parent / "run_preview_player.py"
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     try:
         proc = subprocess.Popen(
             [sys.executable, str(runner), "--project", str(proj_file), "--script", req.script_name],
@@ -1990,6 +2000,7 @@ def api_preview_play(req: PlayPreviewReq) -> Dict[str, Any]:
             text=True,
             encoding="utf-8",
             errors="replace",
+            env=env,
             creationflags=creationflags,
         )
     except Exception as exc:

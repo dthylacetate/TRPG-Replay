@@ -41,6 +41,7 @@
             <button data-action="synth-all"><span>一键合成当前剧本配音</span><kbd></kbd></button>
             <button data-action="audit-audio"><span>音频质量巡检 (QA)</span><kbd></kbd></button>
             <div class="menu-sep"></div>
+            <button data-action="play-preview"><span>播放预览当前剧本 (原版实时窗口)</span><kbd>F5</kbd></button>
             <button data-action="export-pr-xml"><span>导出 Premiere Pro 工程 (.xml)</span><kbd></kbd></button>
             <button data-action="export-mp4"><span>导出 1080p MP4 视频</span><kbd></kbd></button>
           </div>
@@ -90,6 +91,10 @@
       <button id="btn-tb-synth" class="tb-action" title="一键合成当前剧本配音">
         <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a2.5 2.5 0 0 0-2.5 2.5v4a2.5 2.5 0 0 0 5 0v-4A2.5 2.5 0 0 0 8 1zM6.5 3.5a1.5 1.5 0 0 1 3 0v4a1.5 1.5 0 0 1-3 0v-4z"/><path d="M4 7.5a.5.5 0 0 0-1 0 5 5 0 0 0 4.5 4.975V14H5.5a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1h-2v-1.525A5 5 0 0 0 13 7.5a.5.5 0 0 0-1 0 4 4 0 0 1-8 0z"/></svg>
         <span>合成</span>
+      </button>
+      <button id="btn-tb-play" class="tb-action" title="实时播放预览当前剧本 (原版 pygame 窗口, F5)">
+        <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M3.5 2.5l9.5 5.5-9.5 5.5v-11z"/></svg>
+        <span>播放预览</span>
       </button>
       <button id="btn-tb-prxml" class="tb-action" title="导出 Premiere Pro 工程 (.prproj.xml)">
         <svg class="codicon" viewBox="0 0 16 16" fill="currentColor"><path d="M14 4.5V14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h7.5L14 4.5zM3 2v12h10V5h-3V2H3zm2 5h6v1H5V7zm0 3h6v1H5v-1z"/></svg>
@@ -299,6 +304,7 @@
             <span class="sub-sep"></span>
             <span id="script-meta-label" class="sub-meta"></span>
             <div class="sub-right">
+              <button id="btn-script-play" class="vsc-btn sm" title="弹出原版实时预览窗口播放完整剧本 (F5)">播放预览</button>
               <button id="btn-script-audit" class="vsc-btn sm">音频质检</button>
               <button id="btn-script-synth" class="vsc-btn sm">一键合成</button>
               <button id="btn-script-save" class="vsc-btn sm primary">保存 RGL (Ctrl+S)</button>

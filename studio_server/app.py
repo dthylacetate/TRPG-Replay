@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -453,6 +454,11 @@ class PreviewFrameReq(BaseModel):
     script_name: str
     line_index: Optional[int] = None
     frame_index: Optional[int] = None
+
+
+class PlayPreviewReq(BaseModel):
+    project_path: str
+    script_name: str
 
 
 class ExportVideoReq(BaseModel):
@@ -1578,12 +1584,98 @@ def api_parse_log(req: ParseLogReq) -> Dict[str, Any]:
     return mcp_mod.parse_raw_log(**req.model_dump())
 
 
+_preview_proc: Optional[subprocess.Popen] = None
+
+
 @app.post("/api/preview/frame")
 def api_preview_frame(req: PreviewFrameReq) -> Dict[str, Any]:
     res = mcp_mod.render_preview_frame(**req.model_dump())
     if isinstance(res, dict) and res.get("ok") and not res.get("image_path"):
         res["image_path"] = res.get("output_png") or res.get("output_path")
     return res
+
+
+@app.post("/api/preview/play")
+def api_preview_play(req: PlayPreviewReq) -> Dict[str, Any]:
+    """Launch the original 回声工坊 PreviewDisplay pygame real-time player window."""
+    global _preview_proc
+    proj_file, data = _load_rgpj(req.project_path)
+    logfile = data.get("logfile") or {}
+    if req.script_name not in logfile:
+        raise HTTPException(status_code=404, detail=f"找不到剧本: {req.script_name}")
+
+    # Pre-check unsynthesized {*} lines so the user gets an immediate actionable message
+    sstruct = logfile[req.script_name] or {}
+    pending_lines = [
+        int(k) + 1 if str(k).isdigit() else k
+        for k, sec in sstruct.items()
+        if isinstance(sec, dict) and sec.get("type") == "dialog" and "{*}" in (sec.get("sound_set") or {})
+    ]
+    if pending_lines:
+        sample = ", ".join(str(x) for x in pending_lines[:6])
+        return {
+            "ok": False,
+            "error": f"当前剧本存在 {len(pending_lines)} 行待合成语音 {{*}}（如第 {sample} 行），请先点击「一键合成」后再播放预览。",
+        }
+
+    # Stop any previous preview window cleanly
+    if _preview_proc is not None and _preview_proc.poll() is None:
+        try:
+            _preview_proc.terminate()
+            _preview_proc.wait(timeout=2)
+        except Exception:
+            try:
+                _preview_proc.kill()
+            except Exception:
+                pass
+        _preview_proc = None
+
+    runner = Path(__file__).resolve().parent / "run_preview_player.py"
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        proc = subprocess.Popen(
+            [sys.executable, str(runner), "--project", str(proj_file), "--script", req.script_name],
+            cwd=str(REPLAY_APP_DIR),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=creationflags,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"无法启动播放预览窗口: {exc}")
+
+    # Wait briefly to catch immediate script/asset load errors
+    time.sleep(0.4)
+    if proc.poll() is not None and proc.returncode != 0:
+        err_text = (proc.stderr.read() if proc.stderr else "").strip() or (proc.stdout.read() if proc.stdout else "").strip()
+        last_line = err_text.splitlines()[-1] if err_text else f"退出码 {proc.returncode}"
+        return {"ok": False, "error": f"播放预览启动失败: {last_line}"}
+
+    _preview_proc = proc
+    return {
+        "ok": True,
+        "pid": proc.pid,
+        "script_name": req.script_name,
+        "message": "已启动原版实时播放预览窗口（空格暂停/继续，拖动进度条跳转，关闭窗口结束）",
+    }
+
+
+@app.post("/api/preview/stop")
+def api_preview_stop() -> Dict[str, Any]:
+    global _preview_proc
+    if _preview_proc is not None and _preview_proc.poll() is None:
+        try:
+            _preview_proc.terminate()
+            _preview_proc.wait(timeout=2)
+        except Exception:
+            try:
+                _preview_proc.kill()
+            except Exception:
+                pass
+    _preview_proc = None
+    return {"ok": True}
 
 
 @app.post("/api/export/mp4")

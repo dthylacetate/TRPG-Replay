@@ -592,6 +592,27 @@ async function auditCurrentScript() {
   }
 }
 
+async function playCurrentScriptPreview() {
+  const sname = getCurrentScriptName();
+  if (!state.projectPath || !sname) return toast("请先打开一个剧本", "err");
+  // Save unsaved RGL edits first when currently editing code
+  const activeTab = getActiveTab();
+  if (activeTab && activeTab.kind === "script" && state.scriptMode === "code") {
+    await saveCurrentScript();
+  }
+  toast(`正在启动「${sname}」原版实时播放预览窗口...`, "info", 3500);
+  try {
+    const res = await api("/api/preview/play", {
+      method: "POST",
+      body: { project_path: state.projectPath, script_name: sname },
+    });
+    if (!res.ok) throw new Error(res.error || "播放预览启动失败");
+    toast(res.message || "已启动播放预览窗口", "ok", 5000);
+  } catch (e) {
+    toast(e.message || "播放预览失败", "err", 6500);
+  }
+}
+
 async function exportCurrentMp4() {
   const sname = getCurrentScriptName();
   if (!state.projectPath || !sname) return toast("请先打开一个剧本", "err");
@@ -1694,6 +1715,7 @@ function dispatchAction(act) {
     case "open-log-parser": switchSidebar("logparser"); break;
     case "synth-all": synthesizeCurrentScript(); break;
     case "audit-audio": auditCurrentScript(); break;
+    case "play-preview": playCurrentScriptPreview(); break;
     case "export-pr-xml": exportCurrentPrXml(); break;
     case "export-mp4": exportCurrentMp4(); break;
     case "toggle-sidebar": toggleSidebar(); break;
@@ -1724,6 +1746,7 @@ function bindMenus() {
   $("btn-tb-save").onclick = () => actionSaveCurrent();
   $("btn-tb-template").onclick = () => openTemplatesModal();
   $("btn-tb-synth").onclick = () => synthesizeCurrentScript();
+  $("btn-tb-play").onclick = () => playCurrentScriptPreview();
   $("btn-tb-prxml").onclick = () => exportCurrentPrXml();
   $("btn-tb-export").onclick = () => exportCurrentMp4();
 }
@@ -1745,6 +1768,9 @@ function bindGlobalShortcuts() {
     } else if (e.key === "F1") {
       e.preventDefault();
       openManualTab("commands");
+    } else if (e.key === "F5") {
+      e.preventDefault();
+      playCurrentScriptPreview();
     }
   });
 }
@@ -1943,6 +1969,7 @@ function bindScriptEvents() {
   });
   $("rgl-editor").oninput = updateCodeGutter;
   $("rgl-editor").onscroll = () => { $("code-gutter").scrollTop = $("rgl-editor").scrollTop; };
+  $("btn-script-play").onclick = playCurrentScriptPreview;
   $("btn-script-save").onclick = saveCurrentScript;
   $("btn-script-synth").onclick = synthesizeCurrentScript;
   $("btn-script-audit").onclick = auditCurrentScript;

@@ -25,7 +25,7 @@ import shutil
 import zipfile
 from pathlib import Path
 
-DEFAULT_VERSION = "v0.1.0-alpha"
+DEFAULT_VERSION = "v0.1.1-alpha"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 FORBIDDEN_WEIGHT_EXTS = {".pth", ".safetensors", ".bin", ".pt", ".ckpt", ".onnx"}
@@ -35,16 +35,25 @@ chcp 65001 >nul
 cd /d "%~dp0"
 set "PATH=%~dp0bin;%~dp0replay_app;%PATH%"
 
-if not exist "%~dp0.venv_app\Scripts\python.exe" (
-    echo [首次运行] 未检测到 .venv_app 桌面环境，正在调用 setup_env.bat 自动配置...
-    call "%~dp0setup_env.bat"
-    if not exist "%~dp0.venv_app\Scripts\python.exe" (
-        echo [错误] 环境初始化未完成，无法启动桌面端。
-        pause
-        exit /b 1
-    )
+if not exist "%~dp0.venv_app\Scripts\python.exe" goto :run_setup
+if not exist "%~dp0.venv_tts\Scripts\python.exe" goto :run_setup
+goto :launch_ide
+
+:run_setup
+echo [首次运行] 正在自动初始化桌面端与本地双引擎 TTS 环境 (Qwen3-TTS + IndexTTS-2)...
+call "%~dp0setup_env.bat" --auto
+if errorlevel 1 (
+    echo [错误] 环境初始化未完成，请检查上述输出日志后重试。
+    pause
+    exit /b 1
 )
 
+:launch_ide
+if not exist "%~dp0.venv_app\Scripts\python.exe" (
+    echo [错误] 未检测到 .venv_app\Scripts\python.exe，无法启动桌面端。
+    pause
+    exit /b 1
+)
 if exist "%~dp0.venv_app\Scripts\pythonw.exe" (
     start "" "%~dp0.venv_app\Scripts\pythonw.exe" "%~dp0studio_server\desktop.py"
 ) else (
@@ -56,8 +65,12 @@ SETUP_ENV_BAT = r"""@echo off
 chcp 65001 >nul
 cd /d "%~dp0"
 
+set "AUTO_CALL=0"
+if /I "%~1"=="--auto" set "AUTO_CALL=1"
+
 echo ========================================================================
-echo   TRPG-Replay Studio Alpha 一键环境安装脚本
+echo   TRPG-Replay Studio Alpha 一键全量环境安装脚本
+echo   自动配置桌面端 (.venv_app) + 双引擎本地 TTS (.venv_tts: Qwen3 + IndexTTS2)
 echo   要求：本机已安装 Python 3.10 - 3.13（推荐 Python 3.13 匹配预编译 Rust 内核）
 echo ========================================================================
 echo.
@@ -72,55 +85,67 @@ if "%BASE_PY%"=="" (
 )
 if "%BASE_PY%"=="" (
     echo [错误] 未检测到 Python，请先安装 Python 3.13 并勾选 Add python.exe to PATH。
-    pause
+    if "%AUTO_CALL%"=="0" pause
     exit /b 1
 )
 
-echo [1/3] 检测到 Python 启动器: %BASE_PY%
+echo [1/4] 检测到 Python 启动器: %BASE_PY%
 %BASE_PY% --version
 
 if not exist ".venv_app\Scripts\python.exe" (
     echo.
-    echo [2/3] 正在创建桌面端虚拟环境 .venv_app 并安装依赖...
+    echo [2/4] 正在创建桌面端虚拟环境 .venv_app 并安装依赖...
     %BASE_PY% -m venv .venv_app
 ) else (
     echo.
-    echo [2/3] 已存在 .venv_app，正在同步桌面端依赖...
+    echo [2/4] 已存在 .venv_app，正在同步桌面端依赖...
 )
 
 ".venv_app\Scripts\python.exe" -m pip install --upgrade pip
 ".venv_app\Scripts\pip.exe" install -r replay_app\requirements.txt
 ".venv_app\Scripts\pip.exe" install fastapi uvicorn pydantic pywebview requests pyyaml mcp
-
-if not exist ".venv_tts\Scripts\python.exe" (
-    echo.
-    set /p INSTALL_TTS="是否同时安装本地 GPU 语音合成环境 .venv_tts (PyTorch CUDA 12.4 + Qwen3-TTS)? [Y/n]: "
-) else (
-    set "INSTALL_TTS=Y"
+if errorlevel 1 (
+    echo [错误] .venv_app 依赖安装失败！
+    if "%AUTO_CALL%"=="0" pause
+    exit /b 1
 )
 
-if /I not "%INSTALL_TTS%"=="n" (
-    echo.
-    echo [3/3] 正在创建本地 TTS 虚拟环境 .venv_tts ...
-    if not exist ".venv_tts\Scripts\python.exe" (
-        %BASE_PY% -m venv .venv_tts
-    )
-    ".venv_tts\Scripts\python.exe" -m pip install --upgrade pip
-    ".venv_tts\Scripts\pip.exe" install torch torchaudio --index-url https://download.pytorch.org/whl/cu124
-    ".venv_tts\Scripts\pip.exe" install -r tts_server\requirements.txt qwen-tts
-    echo.
-    echo [提示] 如需使用 IndexTTS-2 引擎，请额外在 .venv_tts 中安装 index-tts。
-) else (
-    echo.
-    echo [3/3] 已跳过 .venv_tts 安装（可稍后重新运行 setup_env.bat 补装）。
+echo.
+echo [3/4] 正在配置双引擎本地 TTS 虚拟环境 .venv_tts (Qwen3-TTS + IndexTTS-2)...
+if not exist ".venv_tts\Scripts\python.exe" (
+    %BASE_PY% -m venv .venv_tts
+)
+".venv_tts\Scripts\python.exe" -m pip install --upgrade pip
+".venv_tts\Scripts\pip.exe" install torch torchaudio --index-url https://download.pytorch.org/whl/cu124
+".venv_tts\Scripts\pip.exe" install -r tts_server\requirements.txt qwen-tts
+".venv_tts\Scripts\pip.exe" install omegaconf einops munch jieba cn2an g2p-en wetext sentencepiece librosa safetensors accelerate modelscope descript-audiotools json5
+if exist "third_party\index-tts\pyproject.toml" (
+    ".venv_tts\Scripts\pip.exe" install --no-deps --ignore-requires-python -e third_party\index-tts
+)
+if errorlevel 1 (
+    echo [错误] .venv_tts 依赖安装失败，请检查网络连接或 CUDA 环境！
+    if "%AUTO_CALL%"=="0" pause
+    exit /b 1
+)
+
+echo.
+echo [4/4] 正在校验 Qwen3-TTS 与 IndexTTS-2 推理模块导入...
+".venv_tts\Scripts\python.exe" -c "import qwen_tts, indextts, omegaconf, wetext; print('[校验通过] Qwen3-TTS 与 IndexTTS-2 运行时均已就绪！')"
+if errorlevel 1 (
+    echo [错误] TTS 推理模块校验未通过！
+    if "%AUTO_CALL%"=="0" pause
+    exit /b 1
 )
 
 echo.
 echo ========================================================================
-echo   安装完成！双击「TRPG-Replay Studio.bat」即可单入口启动。
-echo   首次打开若无模型权重，软件将自动弹出下载向导并提供实时进度条。
+echo   全部运行环境就绪！即将启动 TRPG-Replay Studio，
+echo   首次进入界面将自动提示下载本地 TTS 模型权重（支持 ModelScope 进度条）。
 echo ========================================================================
-pause
+if "%AUTO_CALL%"=="1" exit /b 0
+timeout /t 2 /nobreak >nul
+call "%~dp0TRPG-Replay Studio.bat"
+exit /b 0
 """
 
 MODELS_README = """TRPG-Replay Studio 模型权重存放目录
@@ -137,7 +162,7 @@ Alpha 便携包默认不包含数 GB 级别的本地 TTS 模型权重。
 - IndexTTS-2/                      (IndexTTS-2 强演技情绪解耦)
 """
 
-RELEASE_NOTES_MD = """# TRPG-Replay Studio v0.1.0-alpha Release Notes
+RELEASE_NOTES_MD = """# TRPG-Replay Studio v0.1.1-alpha Release Notes
 
 ## Highlights
 - **Python + Rust Hybrid Engine (`trpg_core 0.1.0`)**: Built-in precompiled Rust native extension (`prebuilt_rust/`) delivers ~13ms RGL parsing and 60fps virtual-scroll editing on million-character scripts.
@@ -226,6 +251,18 @@ def build_release(version: str = DEFAULT_VERSION) -> Path:
     _copy_tree_filtered(REPO_ROOT / "tutorial_project", stage_dir / "tutorial_project", ignore_tutorial)
     _copy_tree_filtered(REPO_ROOT / "sample_project", stage_dir / "sample_project", ignore_sample)
 
+    # Bundle IndexTTS-2 source package so setup_env.bat installs both Qwen3-TTS and IndexTTS-2 automatically
+    idx_src = REPO_ROOT / "third_party" / "index-tts"
+    if (idx_src / "indextts").is_dir():
+        idx_dst = stage_dir / "third_party" / "index-tts"
+        _copy_tree_filtered(idx_src / "indextts", idx_dst / "indextts")
+        if (idx_src / "checkpoints" / "pinyin.vocab").is_file():
+            (idx_dst / "checkpoints").mkdir(parents=True, exist_ok=True)
+            shutil.copy2(idx_src / "checkpoints" / "pinyin.vocab", idx_dst / "checkpoints" / "pinyin.vocab")
+        for f in ("pyproject.toml", "LICENSE", "LICENSE_ZH.txt", "README.md"):
+            if (idx_src / f).is_file():
+                shutil.copy2(idx_src / f, idx_dst / f)
+
     # 2. Prebuilt Rust native extension (trpg_core)
     trpg_core_src = REPO_ROOT / ".venv_app" / "Lib" / "site-packages" / "trpg_core"
     if not trpg_core_src.is_dir():
@@ -248,12 +285,13 @@ def build_release(version: str = DEFAULT_VERSION) -> Path:
     (stage_dir / "RELEASE_NOTES.md").write_text(RELEASE_NOTES_MD, encoding="utf-8")
 
     # 5. Safety verification: guarantee zero TTS model weight files leaked in
-    leaked = [
+    leaked_models = [p for p in models_dir.rglob("*") if p.is_file() and p.name != "README.txt"]
+    leaked_weights = [
         p for p in stage_dir.rglob("*")
-        if p.is_file() and p.suffix.lower() in FORBIDDEN_WEIGHT_EXTS
+        if p.is_file() and p.suffix.lower() in FORBIDDEN_WEIGHT_EXTS and p.stat().st_size > 1024 * 1024
     ]
-    if leaked:
-        raise RuntimeError(f"Aborted: forbidden model weight files detected in release stage: {leaked[:5]}")
+    if leaked_models or leaked_weights:
+        raise RuntimeError(f"Aborted: forbidden model weight files detected in release stage: {(leaked_models + leaked_weights)[:5]}")
 
     # 6. Create portable zip archive
     print(f"[build_release] Compressing -> {zip_path} ...")

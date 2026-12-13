@@ -3304,13 +3304,15 @@ let _ttsBootPollCount = 0;
 async function checkTtsStatus() {
   try {
     const res = await api("/api/tts/status");
-    const online = !!(res && res.ok && res.server_online !== false);
+    const online = !!(res && (res.online || res.server_online));
     const m = res.managed || {};
     $("tts-dot").className = `sb-dot ${online ? "online" : "offline"}`;
     if (online) {
-      const eng = res.loaded_engine || (m.state === "loading_model" ? "载入模型中..." : "空闲");
-      const vram = res.vram_allocated_gb !== undefined ? ` ${res.vram_allocated_gb}GB` : "";
+      const eng = res.loaded_engine || (m.state === "loading_model" ? "载入模型中..." : "就绪 (待载入)");
+      const vram = (res.vram_allocated_gb !== null && res.vram_allocated_gb !== undefined) ? ` ${res.vram_allocated_gb}GB` : "";
+      const readyList = (res.installed_engines || []).join(" / ") || "无可用推理包";
       $("tts-status-text").textContent = `TTS: ${eng}${vram}`;
+      $("status-tts-btn").title = `本地 TTS 服务在线 | 可用引擎: ${readyList} | 点击打开模型管理`;
       if (m.state === "loading_model" && _ttsBootPollCount < 40) {
         _ttsBootPollCount++;
         setTimeout(checkTtsStatus, 1500);
@@ -3321,6 +3323,7 @@ async function checkTtsStatus() {
       setTimeout(checkTtsStatus, 1200);
     } else if (m.state === "missing_venv") {
       $("tts-status-text").textContent = "TTS: 缺运行环境";
+      $("status-tts-btn").title = m.last_error || "请运行 setup_env.bat 安装 .venv_tts";
     } else {
       $("tts-status-text").textContent = "TTS: 离线 (点击管理)";
     }
@@ -3361,9 +3364,13 @@ function renderModelManagerState(data) {
   $("mm-models-dir").value = data.models_dir || "";
 
   const warnBox = $("mm-venv-warn");
+  const hasMissingRuntime = models.some((m) => m.status === "missing_runtime");
   if (managed.tts_python_found === false) {
     warnBox.classList.remove("hidden");
     warnBox.textContent = "提示：未检测到 `.venv_tts` 语音合成虚拟环境。你可以先在此下载模型权重，之后运行根目录 `setup_env.bat` 补齐推理环境即可使用本地 TTS。";
+  } else if (hasMissingRuntime) {
+    warnBox.classList.remove("hidden");
+    warnBox.textContent = "警告：检测到部分模型权重已下载，但 `.venv_tts` 缺少对应的 Python 推理依赖（例如 `indextts` 或 `wetext`/`omegaconf`），请重新运行根目录 `setup_env.bat` 补全依赖！";
   } else {
     warnBox.classList.add("hidden");
   }
@@ -3376,11 +3383,16 @@ function renderModelManagerState(data) {
     );
     listEl.innerHTML = "";
     for (const m of models) {
+      const status = m.status || (m.installed ? "ready" : "missing_weights");
       const checked = prevChecked.size
         ? prevChecked.has(m.id)
-        : (!m.installed && !!m.default_selected);
+        : (status === "missing_weights" && !!m.default_selected);
+      const badgeCls = status === "ready" ? "ok" : "miss";
+      const badgeTxt = status === "ready"
+        ? "已就绪"
+        : (status === "missing_runtime" ? "缺推理依赖（请重新运行 setup_env.bat）" : "未下载");
       const card = document.createElement("label");
-      card.className = `mm-card ${m.installed ? "installed" : ""}`;
+      card.className = `mm-card ${status === "ready" ? "installed" : ""}`;
       card.innerHTML = `
         <input type="checkbox" data-model-id="${esc(m.id)}" ${checked ? "checked" : ""} ${dl.active ? "disabled" : ""} />
         <div class="mm-card-body">
@@ -3388,11 +3400,11 @@ function renderModelManagerState(data) {
             <span class="mm-card-name">${esc(m.name)}</span>
             <div class="mm-card-meta">
               <span>${esc(m.size_hint || "")}</span>
-              <span class="mm-badge ${m.installed ? "ok" : "miss"}">${m.installed ? "已就绪" : "未下载"}</span>
+              <span class="mm-badge ${badgeCls}">${badgeTxt}</span>
             </div>
           </div>
           <div class="mm-card-desc">${esc(m.subtitle || "")}</div>
-          ${m.installed ? `<div class="mm-card-path">位置: ${esc(m.location || m.target_dir)}</div>` : ""}
+          ${(m.weights_installed || m.installed) ? `<div class="mm-card-path">位置: ${esc(m.location || m.target_dir)}</div>` : ""}
         </div>
       `;
       listEl.appendChild(card);

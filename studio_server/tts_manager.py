@@ -176,38 +176,57 @@ class ManagedTTSManager:
         if health_data.get("active_engine"):
             return
 
-        status = inspect_models()
-        installed = set(status.get("installed_ids") or [])
-        if not installed:
+        runtimes = health_data.get("engine_runtimes") or {}
+        status = inspect_models(engine_runtimes=runtimes if runtimes else None)
+        by_id = {m["id"]: m for m in status.get("models") or []}
+
+        has_any_weights = any(m.get("weights_installed") for m in by_id.values())
+        if not has_any_weights:
             log_hub.emit("暂未检测到本地 TTS 模型权重，等待用户引导下载", level="INFO", source="LocalTTS")
             return
 
-        # Choose an installed engine to auto-load cleanly
         pref_eng = os.environ.get("TRPG_DEFAULT_ENGINE", "indextts2").lower().strip()
-        target_eng = None
-        if pref_eng == "indextts2" and "indextts2" in installed:
-            target_eng = "indextts2"
-        elif "qwen3_base" in installed:
-            target_eng = "qwen3"
-        elif "indextts2" in installed:
-            target_eng = "indextts2"
-        elif "qwen3_design" in installed:
-            target_eng = "qwen3_design"
+        raw_order = []
+        for candidate in (pref_eng, "qwen3", "indextts2"):
+            if candidate in ("qwen3", "indextts2") and candidate not in raw_order:
+                raw_order.append(candidate)
 
-        if not target_eng:
+        candidates = []
+        for eng in raw_order:
+            model_key = "qwen3_base" if eng == "qwen3" else "indextts2"
+            weights_ok = bool((by_id.get(model_key) or {}).get("weights_installed"))
+            runtime_ok = bool(runtimes.get(eng, True))
+            if weights_ok and runtime_ok:
+                candidates.append(eng)
+
+        if not candidates and (by_id.get("qwen3_design") or {}).get("weights_installed") and runtimes.get("qwen3", True):
+            candidates.append("qwen3_design")
+
+        if not candidates:
+            log_hub.emit(
+                "本地已下载模型权重，但 .venv_tts 缺少对应引擎推理依赖，请重新运行 setup_env.bat。",
+                level="WARN",
+                source="LocalTTS",
+            )
             return
 
         with self._lock:
             self._state = "loading_model"
-        log_hub.emit(f"检测到本地模型，正在自动预载默认引擎 {target_eng} 到显存...", level="INFO", source="LocalTTS")
-        try:
-            resp = requests.post(f"{TTS_BASE_URL}/warmup", params={"engine": target_eng}, timeout=120)
-            if resp.status_code == 200:
-                log_hub.emit(f"本地 TTS 引擎 {target_eng} 已自动载入显存就绪", level="INFO", source="LocalTTS")
-            else:
-                log_hub.emit(f"自动预载 {target_eng} 跳过: {resp.text[:200]}", level="WARN", source="LocalTTS")
-        except Exception as exc:
-            log_hub.emit(f"自动预载 {target_eng} 异常: {exc}", level="WARN", source="LocalTTS")
+
+        for target_eng in candidates:
+            log_hub.emit(f"检测到本地模型，正在自动预载引擎 {target_eng} 到显存...", level="INFO", source="LocalTTS")
+            try:
+                resp = requests.post(f"{TTS_BASE_URL}/warmup", params={"engine": target_eng}, timeout=120)
+                if resp.status_code == 200:
+                    log_hub.emit(f"本地 TTS 引擎 {target_eng} 已自动载入显存就绪", level="INFO", source="LocalTTS")
+                    return
+                log_hub.emit(
+                    f"自动预载 {target_eng} 失败，尝试回退其他可用引擎: {resp.text[:200]}",
+                    level="WARN",
+                    source="LocalTTS",
+                )
+            except Exception as exc:
+                log_hub.emit(f"自动预载 {target_eng} 异常，尝试回退其他可用引擎: {exc}", level="WARN", source="LocalTTS")
 
     def restart(self, auto_warmup: bool = True) -> None:
         self.stop()

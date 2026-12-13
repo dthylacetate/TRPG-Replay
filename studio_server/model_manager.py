@@ -47,7 +47,7 @@ MODEL_CATALOG: List[Dict[str, Any]] = [
         "size_hint": "约 5.5 GB",
         "dir_name": "IndexTTS-2",
         "hf_cache_name": "models--IndexTeam--IndexTTS-2",
-        "default_selected": False,
+        "default_selected": True,
     },
 ]
 
@@ -71,12 +71,19 @@ def _check_hf_cache(cache_name: str) -> Optional[Path]:
     return None
 
 
-def inspect_models() -> Dict[str, Any]:
+_MODEL_ENGINE_MAP = {
+    "qwen3_base": "qwen3",
+    "qwen3_design": "qwen3",
+    "indextts2": "indextts2",
+}
+
+
+def inspect_models(engine_runtimes: Optional[Dict[str, bool]] = None) -> Dict[str, Any]:
     items: List[Dict[str, Any]] = []
     for meta in MODEL_CATALOG:
         mid = meta["id"]
         local_dir = MODELS_DIR / meta["dir_name"]
-        installed = False
+        weights_installed = False
         location = ""
 
         if mid == "indextts2":
@@ -85,33 +92,51 @@ def inspect_models() -> Dict[str, Any]:
                 and (local_dir / "gpt.pth").is_file()
                 and (local_dir / "s2mel.pth").is_file()
             ):
-                installed = True
+                weights_installed = True
                 location = str(local_dir)
         else:
             if _has_qwen_weights(local_dir):
-                installed = True
+                weights_installed = True
                 location = str(local_dir)
             else:
                 cached = _check_hf_cache(meta["hf_cache_name"])
                 if cached is not None:
-                    installed = True
+                    weights_installed = True
                     location = str(cached)
+
+        eng_key = _MODEL_ENGINE_MAP.get(mid, "")
+        runtime_installed: Optional[bool] = None
+        if isinstance(engine_runtimes, dict) and eng_key in engine_runtimes:
+            runtime_installed = bool(engine_runtimes[eng_key])
+
+        if not weights_installed:
+            status = "missing_weights"
+        elif runtime_installed is False:
+            status = "missing_runtime"
+        else:
+            status = "ready"
 
         items.append(
             {
                 **meta,
-                "installed": installed,
+                "installed": status == "ready",
+                "weights_installed": weights_installed,
+                "runtime_installed": runtime_installed,
+                "status": status,
                 "location": location,
                 "target_dir": str(local_dir),
             }
         )
 
     installed_ids = [x["id"] for x in items if x["installed"]]
+    any_weights = any(x["weights_installed"] for x in items)
     return {
         "models": items,
         "installed_ids": installed_ids,
         "any_installed": len(installed_ids) > 0,
+        "any_weights_installed": any_weights,
         "all_installed": len(installed_ids) == len(items),
+        "engine_runtimes": engine_runtimes or {},
         "models_dir": str(MODELS_DIR),
     }
 

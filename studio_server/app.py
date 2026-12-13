@@ -1576,9 +1576,23 @@ def api_get_local_file(path: str = Query(...)):
 
 @app.get("/api/tts/status")
 def api_tts_status() -> Dict[str, Any]:
-    res = dict(mcp_mod.tts_server_status() or {})
-    res["managed"] = tts_manager.get_state()
-    return res
+    raw = dict(mcp_mod.tts_server_status() or {})
+    is_online = bool(raw.get("online", False))
+    health = raw.get("health") or {}
+    gpu = health.get("gpu") or {}
+    vram_mb = gpu.get("vram_allocated_mb")
+    vram_gb = round(float(vram_mb) / 1024.0, 2) if vram_mb is not None else None
+    return {
+        **raw,
+        "ok": True,
+        "online": is_online,
+        "server_online": is_online,
+        "loaded_engine": health.get("active_engine"),
+        "installed_engines": health.get("installed_engines") or [],
+        "engine_runtimes": health.get("engine_runtimes") or {},
+        "vram_allocated_gb": vram_gb,
+        "managed": tts_manager.get_state(),
+    }
 
 
 @app.post("/api/tts/start")
@@ -1594,9 +1608,11 @@ def api_tts_start(req: Optional[TtsStartReq] = None) -> Dict[str, Any]:
 
 @app.get("/api/models/status")
 def api_models_status() -> Dict[str, Any]:
+    health = tts_manager.ping_health(timeout=0.5)
+    runtimes = (health or {}).get("engine_runtimes")
     return {
         "ok": True,
-        **inspect_models(),
+        **inspect_models(engine_runtimes=runtimes),
         "tts_managed": tts_manager.get_state(),
         "download": model_download_mgr.get_download_state(),
     }
@@ -1720,7 +1736,12 @@ def api_synthesize_script(req: SynthesizeScriptReq) -> Dict[str, Any]:
             source="LocalTTS",
         )
     else:
-        err = res.get("error") if isinstance(res, dict) else str(res)
+        if isinstance(res, dict):
+            errs = res.get("errors") or []
+            first_err = errs[0] if isinstance(errs, list) and errs else None
+            err = res.get("error") or res.get("detail") or res.get("message") or first_err or str(res)
+        else:
+            err = str(res)
         log_hub.emit(f"批量语音合成失败（{elapsed:.2f}s）：{err}", level="ERROR", source="LocalTTS")
     return res
 

@@ -7,7 +7,7 @@ import hashlib
 import shutil
 import wave
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -89,13 +89,31 @@ def _wav_duration_sec(wav_path: Path) -> float:
         return 0.0
 
 
+def _resolve_engine_with_fallback(requested_engine: str) -> Tuple[str, Optional[str]]:
+    """Use requested engine if its runtime is available; else fall back to another installed engine."""
+    req_eng = (requested_engine or DEFAULT_ENGINE).lower().strip()
+    if engine_mgr.is_runtime_available(req_eng):
+        return req_eng, None
+
+    for alt in ("qwen3", "indextts2"):
+        if alt != req_eng and engine_mgr.is_runtime_available(alt):
+            print(
+                f"[LocalTTS WARN] 请求引擎 '{req_eng}' 推理依赖未安装，已自动回退到 '{alt}'。",
+                flush=True,
+            )
+            return alt, req_eng
+
+    return req_eng, None
+
+
 def _synthesize_one(req: TTSRequest) -> Dict[str, Any]:
     try:
         voice_info = voice_lib.get_voice(req.voice)
     except (KeyError, FileNotFoundError) as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 
-    engine_name = (req.engine or voice_info.default_engine or DEFAULT_ENGINE).lower().strip()
+    requested_engine = (req.engine or voice_info.default_engine or DEFAULT_ENGINE).lower().strip()
+    engine_name, fallback_from = _resolve_engine_with_fallback(requested_engine)
     emotion = voice_lib.resolve_emotion(voice_info.id, req.emotion)
 
     ref_mtime = voice_info.ref_audio.stat().st_mtime if voice_info.ref_audio.is_file() else 0.0
@@ -115,6 +133,7 @@ def _synthesize_one(req: TTSRequest) -> Dict[str, Any]:
             "wav_path": cached_wav,
             "cache_hit": True,
             "engine": engine_name,
+            "fallback_from": fallback_from,
             "emotion": emotion.key,
             "duration": _wav_duration_sec(cached_wav),
         }
@@ -137,6 +156,7 @@ def _synthesize_one(req: TTSRequest) -> Dict[str, Any]:
         "wav_path": cached_wav,
         "cache_hit": False,
         "engine": engine_name,
+        "fallback_from": fallback_from,
         "emotion": emotion.key,
         "duration": _wav_duration_sec(cached_wav),
     }
@@ -170,6 +190,8 @@ def synthesize_tts(req: TTSRequest):
         "X-Emotion-Used": res["emotion"],
         "X-Duration": str(res["duration"]),
     }
+    if res.get("fallback_from"):
+        headers["X-Engine-Fallback"] = f"{res['fallback_from']}->{res['engine']}"
     return FileResponse(
         path=str(res["wav_path"]),
         media_type="audio/wav",
@@ -186,9 +208,10 @@ def synthesize_batch(req: BatchTTSRequest) -> Dict[str, Any]:
     for item in req.items:
         try:
             v_info = voice_lib.get_voice(item.voice)
-            eng = (item.engine or v_info.default_engine or DEFAULT_ENGINE).lower().strip()
+            raw_eng = (item.engine or v_info.default_engine or DEFAULT_ENGINE).lower().strip()
         except Exception:
-            eng = (item.engine or DEFAULT_ENGINE).lower().strip()
+            raw_eng = (item.engine or DEFAULT_ENGINE).lower().strip()
+        eng, _ = _resolve_engine_with_fallback(raw_eng)
         grouped[eng].append(item)
 
     # Prefer currently loaded engine first to avoid an unnecessary initial swap

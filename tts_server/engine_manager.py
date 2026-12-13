@@ -6,11 +6,32 @@ Guarantees at most ONE TTS model is resident in GPU VRAM at any moment.
 Automatically unloads the previous engine and clears CUDA cache before loading another.
 """
 
+import importlib.util
 import threading
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from .engines import BaseTTSEngine, IndexTTS2Engine, Qwen3CloneEngine, Qwen3DesignEngine
+from .engines.indextts2_engine import ensure_indextts_on_path
+
+
+def check_engine_runtimes() -> Dict[str, bool]:
+    """Check whether Python inference packages for each engine are importable."""
+    qwen_ok = importlib.util.find_spec("qwen_tts") is not None
+
+    ensure_indextts_on_path()
+    idx_deps = ("indextts", "omegaconf", "einops")
+    wetext_ok = (
+        importlib.util.find_spec("wetext") is not None
+        or importlib.util.find_spec("WeTextProcessing") is not None
+    )
+    indextts_ok = wetext_ok and all(importlib.util.find_spec(m) is not None for m in idx_deps)
+
+    return {
+        "qwen3": qwen_ok,
+        "qwen3_design": qwen_ok,
+        "indextts2": indextts_ok,
+    }
 
 
 class EngineManager:
@@ -33,6 +54,13 @@ class EngineManager:
 
     def available_engines(self) -> list:
         return ["indextts2", "qwen3"]
+
+    def check_engine_runtimes(self) -> Dict[str, bool]:
+        return check_engine_runtimes()
+
+    def is_runtime_available(self, engine_key: str) -> bool:
+        key = (engine_key or "").lower().strip()
+        return bool(check_engine_runtimes().get(key, False))
 
     def get_engine(self, engine_key: str) -> BaseTTSEngine:
         """Return the requested engine, swapping out any other loaded engine first.
@@ -88,9 +116,14 @@ class EngineManager:
         except Exception:
             pass
 
+        runtimes = check_engine_runtimes()
+        installed_engines = [eng for eng in self.available_engines() if runtimes.get(eng)]
+
         return {
             "active_engine": self._active_key,
             "available_engines": self.available_engines(),
+            "installed_engines": installed_engines,
+            "engine_runtimes": runtimes,
             "voice_design_engine": "qwen3_design",
             "gpu": gpu_info,
         }

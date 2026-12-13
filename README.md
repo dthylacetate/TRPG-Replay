@@ -61,11 +61,11 @@ TRPG-Replay/
 
 ### 方式一：使用 Alpha Release 便携包（推荐）
 
-1. 在 Releases 页面下载 `TRPG-Replay-Studio-v0.1.0-alpha-win64.zip` 并解压到全英文/无特殊权限路径。
-2. 首次使用前双击 **`setup_env.bat`**（自动建立 `.venv_app` 桌面环境、加载预编译 Rust 内核 `prebuilt_rust/trpg_core`，并按需安装 CUDA 版 `.venv_tts` 语音环境；需要本机已安装 Python 3.10–3.13）。
-3. 双击 **`TRPG-Replay Studio.bat`** 启动桌面端（无需再分开启动两个黑框！）：
-   - 若 `models/` 尚无模型权重，软件会自动弹出 **模型检测与下载向导**，选择 `ModelScope 魔搭` 一键高速下载并查看实时进度条；
-   - 下载完成后自动载入本地 TTS 引擎即可开始配音创作。
+1. 在 Releases 页面下载 `TRPG-Replay-Studio-v0.1.1-alpha-win64.zip` 并解压到全英文/无特殊权限路径。
+2. 直接双击 **`TRPG-Replay Studio.bat`**（或先运行 **`setup_env.bat`**）：
+   - 首次启动会自动检测并一次性完整安装桌面环境 `.venv_app`（含预编译 Rust 内核）与**双引擎本地 TTS 环境 `.venv_tts`（同时内置 Qwen3-TTS 与 IndexTTS-2 全部推理依赖）**，无需任何手动二次安装；
+   - 环境就绪后自动弹出主程序，若 `models/` 尚无模型权重，软件会立即引导进入 **模型检测与下载向导**，选择 `ModelScope 魔搭` 一键高速下载并查看实时进度条；
+   - 下载完成后自动载入本地 TTS 引擎即可开始配音创作（单入口启动，全程无需手动分开开黑框）。
 
 ### 方式二：从源码构建（开发者）
 
@@ -80,13 +80,14 @@ TRPG-Replay/
      cd rust_core
      ..\.venv_app\Scripts\maturin develop --release --target x86_64-pc-windows-gnu
      ```
-2. **创建语音合成虚拟环境 `.venv_tts`**（需要 NVIDIA 显卡 + CUDA）：
+2. **创建语音合成虚拟环境 `.venv_tts`**（需要 NVIDIA 显卡 + CUDA，同时安装双引擎）：
    ```powershell
    python -m venv .venv_tts
    .\.venv_tts\Scripts\pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124
    .\.venv_tts\Scripts\pip install -r tts_server\requirements.txt qwen-tts
+   .\.venv_tts\Scripts\pip install omegaconf einops munch jieba cn2an g2p-en wetext sentencepiece librosa safetensors accelerate modelscope descript-audiotools json5
+   .\.venv_tts\Scripts\pip install --no-deps --ignore-requires-python -e third_party\index-tts
    ```
-   - 如需使用 IndexTTS-2，安装上游 `index-tts` 包至 `.venv_tts` 并通过桌面端下载 `IndexTTS-2` 权重。
 3. 将 `ffmpeg.exe` 与 `ffprobe.exe` 放入 `bin/` 目录。
 4. 双击 **`3_启动TRPG-Replay_IDE.bat`** 即可直接启动。
 

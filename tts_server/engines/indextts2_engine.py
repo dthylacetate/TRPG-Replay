@@ -2,12 +2,20 @@
 # coding: utf-8
 """IndexTTS2 engine adapter (FP16 optimized for RTX 3080 10GB)."""
 
+import sys
 from pathlib import Path
 from typing import Optional
 
-from ..config import INDEXTTS2_MODEL_DIR, INDEXTTS2_USE_FP16
+from ..config import INDEXTTS2_MODEL_DIR, INDEXTTS2_USE_FP16, ROOT_DIR
 from ..voice_library import VoiceInfo, ResolvedEmotion
 from .base import BaseTTSEngine
+
+
+def ensure_indextts_on_path() -> None:
+    """Allow importing bundled `third_party/index-tts` without requiring editable pip install."""
+    tp = ROOT_DIR / "third_party" / "index-tts"
+    if (tp / "indextts").is_dir() and str(tp) not in sys.path:
+        sys.path.insert(0, str(tp))
 
 
 class IndexTTS2Engine(BaseTTSEngine):
@@ -26,6 +34,7 @@ class IndexTTS2Engine(BaseTTSEngine):
     def load(self) -> None:
         if self.is_loaded and self._model is not None:
             return
+        ensure_indextts_on_path()
         try:
             from indextts.infer_v2 import IndexTTS2
         except ImportError as exc:

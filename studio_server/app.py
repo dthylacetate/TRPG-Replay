@@ -1002,7 +1002,10 @@ def api_list_projects() -> Dict[str, Any]:
             workspace_items.append({"name": title, "filename": p.name, "path": rp, "recent": False})
 
     workspace_items.sort(
-        key=lambda x: (0 if "雾港钟楼" in x["filename"] else (1 if "rainy_bookstore" in x["filename"] else 2), x["filename"])
+        key=lambda x: (
+            0 if "雾港钟楼" in x["filename"] else (1 if "坏消息" in x["filename"] else (2 if "rainy_bookstore" in x["filename"] else 3)),
+            x["filename"],
+        )
     )
     found.extend(workspace_items)
     return {"ok": True, "projects": found}

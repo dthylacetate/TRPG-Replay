@@ -1180,6 +1180,78 @@ def audit_script_audio(
     }
 
 
+@mcp.tool()
+def check_script_polish(project_path: str, script_name: str) -> Dict[str, Any]:
+    """Run the official rplgen-polish structural & punctuation checker against a script in .rgpj.
+
+    Args:
+        project_path: Absolute path to the .rgpj project file.
+        script_name: Target script name inside `logfile`.
+    """
+    proj_file = Path(project_path).expanduser().resolve()
+    if not proj_file.is_file():
+        return {"ok": False, "error": f"Project file not found: {proj_file}"}
+
+    data = _load_rgpj(proj_file)
+    logfile = data.get("logfile", {})
+    if script_name not in logfile:
+        return {
+            "ok": False,
+            "error": f"Script '{script_name}' not found. Available: {list(logfile.keys())}",
+        }
+
+    with _project_context(str(proj_file)):
+        rgl = RplGenLog(dict_input=logfile[script_name])
+        rgl_text = rgl.export()
+
+    checker_path = REPO_ROOT / "skills" / "rplgen-polish" / "scripts" / "check_polish.py"
+    if not checker_path.is_file():
+        return {"ok": False, "error": f"Polish checker not found: {checker_path}"}
+
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("rplgen_check_polish", str(checker_path))
+    if spec is None or spec.loader is None:
+        return {"ok": False, "error": "Failed to load check_polish module spec"}
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    issues: List[tuple[int, str, str]] = []
+    prev_role = None
+    consecutive: List[int] = []
+    for i, line in enumerate(rgl_text.splitlines(), 1):
+        role = mod.check_line(i, line, issues)
+        if role and role == prev_role:
+            consecutive.append(i)
+        prev_role = role if role else None
+    if consecutive and "method_protocol" not in rgl_text:
+        issues.append(
+            (
+                consecutive[0],
+                "HINT",
+                f"存在同角色连续对话行（如第 {consecutive[0]} 行起），建议剧本开头加 <set:method_protocol>:charactor 或 identical 避免切换效果闪烁",
+            )
+        )
+
+    order = {"ERROR": 0, "WARN": 1, "HINT": 2}
+    formatted = [
+        {"line": ln, "level": lvl, "message": msg}
+        for ln, lvl, msg in sorted(issues, key=lambda x: (order.get(x[1], 9), x[0]))
+    ]
+    n_err = sum(1 for x in formatted if x["level"] == "ERROR")
+    n_warn = sum(1 for x in formatted if x["level"] == "WARN")
+    n_hint = sum(1 for x in formatted if x["level"] == "HINT")
+    return {
+        "ok": n_err == 0,
+        "script_name": script_name,
+        "line_count": len(rgl_text.splitlines()),
+        "error_count": n_err,
+        "warn_count": n_warn,
+        "hint_count": n_hint,
+        "issues": formatted,
+    }
+
+
 def main() -> None:
     mcp.run(transport="stdio")
 

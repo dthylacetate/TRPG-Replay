@@ -17,7 +17,13 @@ from typing import Any, Callable, Dict, List, Optional
 import requests
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SKILL_PATH = REPO_ROOT / "skills" / "trpg-director" / "SKILL.md"
+SKILLS_DIR = REPO_ROOT / "skills"
+SKILL_PATHS = [
+    ("回声工坊剧本与演出权威规范 (rplgen-studio)", SKILLS_DIR / "rplgen-studio" / "SKILL.md"),
+    ("回声工坊剧本润色权威规范 (rplgen-polish)", SKILLS_DIR / "rplgen-polish" / "SKILL.md"),
+    ("TRPG-Replay 本地工具与配音工作流 (trpg-director)", SKILLS_DIR / "trpg-director" / "SKILL.md"),
+]
+SKILL_PATH = SKILLS_DIR / "trpg-director" / "SKILL.md"
 CONFIG_PATH = Path(__file__).resolve().parent / "agent_config.json"
 
 DEFAULT_AGENT_CONFIG = {
@@ -53,25 +59,26 @@ def _load_director_prompt() -> str:
     base = (
         "你是 TRPG-Replay Studio 内置的 Agent。你可以直接调用工具操作用户当前打开的 .rgpj 工程。\n"
         "请用简洁、清晰的中文回复用户，修改剧本或音频后简要总结改动内容。\n"
+        "注意：凡涉及 RGL 剧本语法、润色排版、表情差分、旁白关联、媒体名规则与演出配方，严格以「rplgen-studio」和「rplgen-polish」规范为最高准则。\n"
     )
-    extra = ""
-    if SKILL_PATH.is_file():
-        try:
-            text = SKILL_PATH.read_text(encoding="utf-8")
-            # Strip YAML frontmatter
-            if text.startswith("---"):
-                parts = text.split("---", 2)
-                if len(parts) == 3:
-                    text = parts[2].strip()
-            extra = "\n" + text
-        except Exception:
-            pass
+    sections: List[str] = []
+    for title, path in SKILL_PATHS:
+        if path.is_file():
+            try:
+                text = path.read_text(encoding="utf-8")
+                if text.startswith("---"):
+                    parts = text.split("---", 2)
+                    if len(parts) == 3:
+                        text = parts[2].strip()
+                sections.append(f"## {title}\n{text}")
+            except Exception:
+                pass
     try:
         from studio_server.manual_data import build_agent_rgl_cheatsheet
-        extra += "\n\n" + build_agent_rgl_cheatsheet()
+        sections.append(build_agent_rgl_cheatsheet())
     except Exception:
         pass
-    return base + extra
+    return base + ("\n\n" + "\n\n".join(sections) if sections else "")
 
 
 def build_tool_registry(mcp_mod) -> tuple[List[Dict[str, Any]], Dict[str, Callable[..., Any]]]:
@@ -125,6 +132,21 @@ def build_tool_registry(mcp_mod) -> tuple[List[Dict[str, Any]], Dict[str, Callab
                         "rgl_text": {"type": "string"},
                     },
                     "required": ["project_path", "script_name", "rgl_text"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "check_script_polish",
+                "description": "使用 rplgen-polish 官方自检脚本（check_polish.py）检查剧本标点、半角/全角只读区、分行、连续发言等结构问题。",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "project_path": {"type": "string"},
+                        "script_name": {"type": "string"},
+                    },
+                    "required": ["project_path", "script_name"],
                 },
             },
         },
@@ -253,6 +275,7 @@ def build_tool_registry(mcp_mod) -> tuple[List[Dict[str, Any]], Dict[str, Callab
         "list_voices": mcp_mod.list_voices,
         "read_script": mcp_mod.read_script,
         "write_script": mcp_mod.write_script,
+        "check_script_polish": mcp_mod.check_script_polish,
         "parse_raw_log": mcp_mod.parse_raw_log,
         "upsert_character": mcp_mod.upsert_character,
         "synthesize_script": mcp_mod.synthesize_script,

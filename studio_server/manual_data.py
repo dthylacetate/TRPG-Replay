@@ -234,7 +234,7 @@ OPERATION_GUIDES: List[Dict[str, Any]] = [
                     "多人同框突出说话人：在剧本开头加上 <set:secondary_brightness>:60，当 [林晚,沈砚]:台词 多人同框时，没说话的沈砚会自动压暗到 60% 亮度，观众一眼看清谁在说话！",
                     "修正 TTS 多音字或特殊符号：字幕想显示「……？！」，但想让配音读「呃……什么？！」，可以写成 [林晚]:……？！{*呃，什么？！}，星标花括号里的文字只给配音读，不改字幕。",
                     "自然立绘入场动效：在剧本开头设 <set:am_method_default>:<cross=12>，或在某句惊吓台词上加 <cross_shake_left_40=10>，立绘就会在出现瞬间左右震动！",
-                    "善用 <wait>: 留白：在悬疑反转台词前加一行 <wait>:30（停顿 1 秒），或者切完黑屏背景后加 <wait>:20 再出字幕，节奏感立刻提升一个档次。",
+                    "善用 <wait>: 留白与连句防闪烁：在悬疑反转台词前加一行 <wait>:30（停顿 1 秒），在剧本开头加上 <set:method_protocol>:charactor 可防止同一角色连续发言时立绘/气泡反复触发切换闪烁。",
                 ],
             },
         ],
@@ -487,7 +487,7 @@ RGL_COMMANDS: List[Dict[str, Any]] = [
         "name": "设置全局演出参数",
         "syntax": "<set:参数名>:参数值",
         "summary": "从当前行开始修改默认切换特效、默认时长、无配音阅读语速、次要角色变暗等参数。",
-        "description": "支持的参数完整列表（与源码 ScriptParser.py 完全一致）：\n• 时长类（帧数整数）：am_dur_default（立绘切换帧）、bb_dur_default（气泡切换帧）、bg_dur_default（背景切换帧）、tx_dur_default（文本动画帧）、asterisk_pause（句间停顿帧）\n• 效果类：am_method_default、bb_method_default、bg_method_default、tx_method_default（如 <cross=15>、<w2w=2>）\n• 阅读与视觉：speech_speed（无配音时每分钟字数，默认 220）、secondary_alpha（非发言角色透明度 0~100）、secondary_brightness（非发言角色亮度 0~100）\n• 曲线与协议：formula（运动速率函数：linear / quadratic / quadraticR / sigmoid / right / left / sincurve）、inline_method_apply（function / anime / both / none）、method_protocol（identical / charactor / none）。",
+        "description": "支持的参数完整列表（与源码 ScriptParser.py 完全一致）：\n• 时长类（帧数整数）：am_dur_default（立绘切换帧）、bb_dur_default（气泡切换帧）、bg_dur_default（背景切换帧）、tx_dur_default（文本动画帧）、asterisk_pause（句间停顿帧）\n• 效果类：am_method_default、bb_method_default、bg_method_default、tx_method_default（如 <cross=15>、<w2w=2>）\n• 阅读与视觉：speech_speed（无配音时每分钟字数，默认 220）、secondary_alpha（非发言角色透明度 0~100）、secondary_brightness（非发言角色亮度 0~100）\n• 曲线与协议：formula（运动速率函数：linear / quadratic / quadraticR / sigmoid / right / left / sincurve）、inline_method_apply（animation / bubble / both / none）、method_protocol（charactor / subtype / identical / none，用 charactor 可防同角色连句闪切）。",
         "params": [
             {"name": "参数名", "desc": "上述 15 个受支持的内置参数名之一。"},
             {"name": "参数值", "desc": "整数、效果标签（如 <cross=15>）或枚举关键字。"},
@@ -532,7 +532,11 @@ RGL_COMMANDS: List[Dict[str, Any]] = [
 
 def build_agent_rgl_cheatsheet() -> str:
     """Compact RGL syntax reference injected into AI Copilot system prompt."""
-    lines = ["【RGL 剧本核心指令速查（严格遵守以下语法）】"]
+    lines = [
+        "【RGL 剧本核心指令速查（严格遵守 rplgen-studio / rplgen-polish 权威规范）】",
+        "- 铁律：语法符号（[] <> : , () {} \" ' ;）全部使用英文半角；自然语言区使用中文全角标点；一句一行；背景/BGM/音效名必须严格来自工程 mediadef。",
+        "- 润色规范：每条 #备注：【...】 和 [骰子] 独立成行；同角色连句逐行拆分且开头加 <set:method_protocol>:charactor；有差分的角色按情境写 [角色.表情]:；以特定角色为主体的旁白写 [旁白,角色.表情]:。",
+    ]
     for cmd in RGL_COMMANDS:
         lines.append(f"- {cmd['name']}: `{cmd['syntax']}`  示例: `{cmd['example'].splitlines()[0]}`")
     return "\n".join(lines)

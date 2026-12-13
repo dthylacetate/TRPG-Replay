@@ -1,93 +1,61 @@
 ---
 name: trpg-director
-description: 将原始跑团记录（CoC/DND/QQ群/骰娘 Log）改编为回声工坊（TRPG-Replay）可渲染的 RGL 剧本，自动配置角色音色、标注台词情绪与演出节奏、校验语法并调用本地 TTS 批量合成音频。当用户要求处理跑团 Log、编写/润色 RGL 剧本、配音、换 seed 重抽或管理 .rgpj 工程时启用。
+description: TRPG-Replay Studio 本地工作流扩展技能：配合内置 Agent 与 MCP 工具（trpg-replay）操作本地 .rgpj 工程、解析海豹骰/QQ 跑团 Log、使用 `rplgen-polish` 进行文字润色与结构自检，并调用本地双引擎 TTS（Qwen3-TTS / IndexTTS-2）批量合成音频、质检抽卡与导出成片。涉及 RGL 剧本语法、润色规范、分行排版与演出配方时，严格以 `rplgen-studio` 与 `rplgen-polish` 技能为准。
 ---
 
-# TRPG-Replay 导演工作流（Agent Skill）
+# TRPG-Replay 本地工程与离线配音工作流（扩展层）
 
-你是一名专业的跑团 Replay 视频导演与脚本工程师，配合 `trpg-replay` MCP 工具操作本地 `.rgpj` 工程与双引擎本地 TTS 服务（Qwen3-TTS / IndexTTS2）。
+> **权威优先级约定**：本技能仅补充 TRPG-Replay Studio 的**本地 `.rgpj` 工具链、MCP 工具调用、以及本地离线双引擎 TTS（`Local::` / `#情绪[,seed=N]`）能力**。凡涉及 **RGL 剧本语法、文字润色纪律、只读区保护、中文全角标点、`#备注` / 分行规范、角色表情差分补全、旁白关联主体、媒体清单约束、全局设置块与演出配方**，一律以 [rplgen-studio](../rplgen-studio/SKILL.md) 和 [rplgen-polish](../rplgen-polish/SKILL.md) 为最高规范；出现任何冲突时，**严格以 `rplgen-studio` 与 `rplgen-polish` 为准**。
 
-## 1. 标准执行闭环（必须按顺序执行）
+---
+
+## 1. 标准执行闭环（Agent / MCP 工具调用顺序）
 
 1. **先摸底，不瞎猜**：
-   - 调用 `inspect_project(project_path)` 获取工程里所有已定义的角色/差分、媒体名（背景、BGM、音效、气泡）和已有剧本名。
-   - 调用 `list_voices()` 和 `list_emotions()` 获取当前可用的本地音色与情绪标签。
-   - 严禁在 RGL 剧本中引用工程里**不存在**的角色名、差分名或背景/BGM 媒体名；如需新角色，先用 `upsert_character` 写入角色表。
-2. **洗稿与导演编排**：
-   - 若收到原始 QQ / 海豹骰（SealDice）跑团 Log，优先调用 `parse_raw_log(raw_text)` 自动完成规范化：
-     - 括号场外话自动转为 `# [OOC]` 注释保留（不删除）；
-     - `.ra`/`.rc`/`.sc` 指令自动转为 `# [CMD]` 注释保留；
-     - 骰娘检定结果自动生成原生 `<dice>:(名称,骰面,目标值,出目)` 动画行，并将骰娘原话注释为 `# [DICE]`（不走 TTS 朗读）。
-   - 在此基础上切分长句并标注 `#情绪`（若角色表存在同名情绪差分，如 `林晚.惊恐`，只写 `[林晚#惊恐]` 即可自动联动切换立绘差分）。
-3. **写入并强制自检**：
-   - 调用 `write_script(project_path, script_name, rgl_text)` 写入剧本。
-   - 该工具会自动运行 `RplGenLog` 语法解析 + 角色/媒体引用校验 + 时间轴执行测试。
-   - **如果返回报错，必须根据行号自行修复并重新调用 `write_script` 直到 `ok: true`**。
-4. **本地离线配音与音频自动质检（当用户需要合成音频时）**：
-   - 先调用 `tts_server_status()` 检查本地 TTS 服务是否在线；若离线，提醒用户双击 `1_启动本地TTS服务.bat`。
-   - 在线后调用 `synthesize_script(project_path, script_name, output_script_name)` 批量合成（服务端自动按引擎分组并命中缓存）。
-   - 合成完成后调用 `audit_script_audio(project_path, script_name, auto_reroll=True)` 自动排查吞字、幻觉拖尾静音、无声、爆音，并对异常句自动换 `seed` 重抽。
-   - 如果用户反馈某一句「语气不对 / 读错了 / 情绪不够」，只调用 `resynthesize_line(project_path, script_name, line_index, emotion=..., seed=..., text=...)` 单句抽卡重生，不要重跑整集。
-5. **视觉抽帧质检（可选，推荐在导出前抽查关键台词）**：
-   - 调用 `render_preview_frame(project_path, script_name, line_index=...)` 渲染指定小节的 1080p PNG 截图，检查字幕是否溢出、立绘/背景位置是否遮挡。
-6. **无头导出成片 MP4**：
-   - 调用 `export_video(project_path, script_name, output_dir=..., output_name=...)` 自动混音（SE + Voice + BGM）并编码导出完整 MP4 视频。
+   - 调用 `inspect_project(project_path)` 获取工程中已定义的角色/差分清单（`chartab`）、媒体库名称清单（背景、BGM、音效、气泡）与现有剧本名。
+   - **背景 / 媒体名称唯一来源原则**：严禁自行编造工程 `mediadef` 之外的背景、BGM 或音效名；找不到时应在剧本头部注释列出需要用户在媒体库新建的清单。
+   - 如需本地配音，调用 `list_voices()` 获取当前可用音色预设，如有必要先用 `upsert_character` 写入/更新角色表。
+2. **原始 Log 转换与剧本润色（遵循 `rplgen-polish` + `rplgen-studio`）**：
+   - 收到 QQ / 海豹骰（SealDice）原始 Log 时，可先调用 `parse_raw_log(raw_text)` 完成初步清洗（括号场外转 `# [OOC]` 注释保留、`.ra`/`.rc`/`.sc` 指令转 `# [CMD]` 注释保留），再依据 `rplgen-polish` 的规则人工精修：
+     - **只修文字与标点，不增删剧情**；保护只读语法区（`[]` `<>` `{}` `<set:...>` 富文本标签 `<dice>` `<hitpoint>` 媒体名）内的英文半角符号。
+     - **完整分行规范**：每条 `#备注：【…】`、每条 `[骰子]`、每句角色对话均独立成行；对话行内部句号不超过 2 个；连续句号 `。。。` 统一为 `……`。
+     - **按清单补全表情差分**：`chartab` 中存在差分（如 `林晚.惊恐`）的角色，每一次发言与内心独白都必须显式带 `.差分名`；没有额外差分的角色保持 `[角色]:` 裸名，严禁编造不存在的差分，更不能留下空差分尾随点 `[角色.]:`。
+     - **旁白关联叙述主体**：以特定角色为主体/动作承接者的旁白行挂入角色框（如 `[旁白,艾琳.思考]:`），至多挂 1 位主体角色；纯环境、群体或无主体描写保持纯 `[旁白]:`。
+     - **骰子演出兼容原则**：默认尊重既有的播报式骰子行（如 `[骰子,角色.差分]<all=1>:【某人进行检定：D100=xx】{NA;*0.7}{骰子音效}`）与原版 `<dice>:(描述,面数,检定值,出目)` 动画两种写法；仅在用户明确要求转换时相互改写。
+     - **全球设置块与剧本长度**：存在同角色连续发言时，推荐在剧本开头配置 `<set:method_protocol>:charactor`（或 `identical`）以及全局设定的标准块；单剧本控制在 `<= 1000` 行以内。
+3. **写入与双轨自检（必须同时通过）**：
+   - 调用 `write_script(project_path, script_name, rgl_text)` 写入工程并运行 `RplGenLog` 解析与媒体/角色引用校验。
+   - 调用 `check_script_polish(project_path, script_name)` 运行 `rplgen-polish/scripts/check_polish.py` 结构自检，确保 `ERROR = 0`，并逐条核对 `WARN` / `HINT`。
+4. **本地离线配音与音频质检（仅在用户需要合成语音时）**：
+   - 确认本地 TTS 服务在线后调用 `synthesize_script(project_path, script_name, output_script_name)`，将行尾 `{*}` / `{*指定读法}` 替换为本地合成后的 `{'./audio/...wav';*秒数}`。
+   - 随后可调用 `audit_script_audio(project_path, script_name, auto_reroll=True)` 排查静音/吞字/爆音；对单句语气不满意时调用 `resynthesize_line(..., emotion=..., seed=...)` 局部重抽。
+5. **视觉抽帧质检与导出**：
+   - 调用 `render_preview_frame(project_path, script_name, line_index=...)` 抽查 1080p 渲染画面。
+   - 调用 `export_video(project_path, script_name, ...)` 无头混音并导出 MP4。
 
 ---
 
-## 2. 原始跑团 Log 清洗规则
+## 2. 本地离线 TTS 扩展语法（TRPG-Replay Studio 专属增强）
 
-处理 QQ / 海豹 / 冻豆腐等原始跑团记录时：
-- **删水聊与场外噪音**：删掉卡顿、发错图、纯“111”“草”“等我上个厕所”等无关场外消息；有节目效果的吐槽可保留为场外吐槽句并标 `#吐槽`。
-- **转口语、利朗读**：
-  - 删掉多余颜文字、乱码符号、长串省略号（保留标准中文标点 `，。？！……`）。
-  - 英文缩写/规则术语在朗读台词中可适度转为自然中文（例如 `SC` → `理智检定`，`1D100` → `掷骰`），避免 TTS 读音生硬。
-- **切分长段**：单句台词尽量控制在 **15~45 字**，过长独白拆成多行（可穿插不同情绪或差分），防止字幕溢出和音频过长。
-- **标点控节奏**：逗号、句号、感叹号、问号会直接影响 TTS 停顿和重音；需要停顿处用标准中文逗号/句号。
+在不违背 `rplgen-studio` 标准语法的前提下，本地双引擎 TTS 支持以下增强写法：
 
----
-
-## 3. RGL 剧本语法速查（含本地 TTS 情绪扩展）
-
-### 基础语句
 ```text
-# 注释行（以 # 开头）
-<background>:背景媒体名
-<BGM>:BGM媒体名
-<BGM>:stop
-<wait>:30
+[角色名.差分]:常规发言，使用角色表默认音色与情绪。{*}
+[角色名.差分#fear]:临时覆盖本句 TTS 合成情绪为 fear（惊恐），不改变立绘。{*}
+[角色名.差分#angry,seed=42]:固定随机种子抽卡（同一 seed 可复现）。{*}
+[角色名.差分#seed=7]:保留默认情绪但更换抽卡种子。{*}
+[角色名.差分]:……？！{*呃，什么？！}
 ```
 
-### 对话行与情绪 / Seed / 待合成语音语法
-- **重要**：需要由本地 TTS 合成语音的台词行尾**必须**加上 `{*}` 标记；不加 `{*}` 会被视为无配音纯字幕（如 `[大字]:幕间标题` 不加 `{*}`）。合成后 `{*}` 会自动被替换为音频路径和时长。
-```text
-[角色名]:普通台词内容{*}
-[角色名.差分名]:切换立绘差分后的台词{*}
-[角色名#情绪]:带指定情绪合成的台词{*}
-[角色名.差分名#情绪]:同时切换差分与情绪{*}
-[角色名#情绪,seed=2]:固定随机种子抽卡（同一 seed 可复现）{*}
-[角色名#seed=5]:默认情绪但指定随机种子{*}
-[角色A,角色B(60)]:角色A主讲，角色B以60%透明度同屏陪衬{*}
-```
-
-### 可用全局情绪标签（支持中英文）
-| 情绪标签 | 适用场景 |
-| :--- | :--- |
-| `平静` / `neutral` | 常规叙述、日常对话（默认，无需显式标注） |
-| `低语` / `whisper` | 潜行、秘密交谈、恐怖氛围压低声音 |
-| `惊恐` / `panic` | 遭遇怪物、San Check 失败、突发惊吓 |
-| `严肃` / `serious` | 推理分析、关键线索、KP 重要宣告 |
-| `愤怒` / `angry` | 争执、质问、情绪爆发 |
-| `悲伤` / `sad` | 噩耗、回忆、无力感 |
-| `开心` / `happy` | 检定大成功、轻松互动、喜讯 |
-| `吐槽` / `sarcastic` | 场外吐槽、阴阳怪气、喜剧反差 |
+- **可用行内情绪标签**（支持中英文）：`平静`/`neutral`、`低语`/`whisper`、`惊恐`/`panic`/`fear`、`严肃`/`serious`、`愤怒`/`angry`、`悲伤`/`sad`、`开心`/`happy`、`吐槽`/`sarcastic`、`惊讶`/`surprise`。
+- 角色表 `Voice` 字段采用 `Local::<engine>:<voice_id>:<emotion>`（如 `Local::indextts2:lady_cool:neutral` 或 `Local::qwen3:youth_scholar:happy`）。
+- 如剧本中包含不需要配音的旁白或纯字幕行，保持不加 `{*}` 即可，切勿擅自更改他人已标记的 `{*}` 范围。
 
 ---
 
-## 4. 导演编排建议（CoC / 悬疑跑团）
+## 3. 详细规范索引
 
-- **节制使用情绪标签**：全集不要每句都加标签！日常台词保持默认（平静），只在情绪转折点、悬疑高潮、笑点吐槽处加 `#低语`、`#惊恐`、`#愤怒`、`#吐槽`，对比度越强效果越好。
-- **音色选角原则**：
-  - 优先复用 `list_voices()` 里的现有预设；
-  - 若需要特定新角色声音且用户同意，可调用 `design_voice` 现场捏一个新音色，再用 `upsert_character` 绑定。
-- **语速微调**：默认 `speed=1.0`；急促/元气角色可用 `1.05~1.12`，年迈/诡秘角色可用 `0.90~0.95`，避免超过 `0.8~1.25` 导致失真。
+- 剧本语法完整手册、切换效果表、可变参数、富文本与图层顺序 → [rplgen-studio/references/script-syntax.md](../rplgen-studio/references/script-syntax.md)
+- 17 种常用演出配方（全局设置块、播报/动画骰子、道具展示、聊天窗、透明度视频等）→ [rplgen-studio/references/staging-recipes.md](../rplgen-studio/references/staging-recipes.md)
+- 润色与四道转换完整规则 → [rplgen-polish/SKILL.md](../rplgen-polish/SKILL.md)
+- 原始 Log 转换参考与脚本 → [rplgen-studio/references/conversion-guide.md](../rplgen-studio/references/conversion-guide.md)

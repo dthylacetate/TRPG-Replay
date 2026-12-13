@@ -25,7 +25,7 @@ import shutil
 import zipfile
 from pathlib import Path
 
-DEFAULT_VERSION = "v0.1.1-alpha"
+DEFAULT_VERSION = "v0.1.2-alpha"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 FORBIDDEN_WEIGHT_EXTS = {".pth", ".safetensors", ".bin", ".pt", ".ckpt", ".onnx"}
@@ -118,7 +118,7 @@ if not exist ".venv_tts\Scripts\python.exe" (
 ".venv_tts\Scripts\python.exe" -m pip install --upgrade pip
 ".venv_tts\Scripts\pip.exe" install torch torchaudio --index-url https://download.pytorch.org/whl/cu124
 ".venv_tts\Scripts\pip.exe" install -r tts_server\requirements.txt qwen-tts
-".venv_tts\Scripts\pip.exe" install omegaconf einops munch jieba cn2an g2p-en wetext sentencepiece librosa safetensors accelerate modelscope descript-audiotools json5
+".venv_tts\Scripts\pip.exe" install omegaconf einops munch jieba cn2an g2p-en wetext sentencepiece librosa safetensors accelerate modelscope descript-audiotools json5 openai-whisper tiktoken fugashi unidic-lite opencv-python textstat
 if exist "third_party\index-tts\pyproject.toml" (
     ".venv_tts\Scripts\pip.exe" install --no-deps --ignore-requires-python -e third_party\index-tts
 )
@@ -130,7 +130,7 @@ if errorlevel 1 (
 
 echo.
 echo [4/4] 正在校验 Qwen3-TTS 与 IndexTTS-2 推理模块导入...
-".venv_tts\Scripts\python.exe" -c "import qwen_tts, indextts, omegaconf, wetext; print('[校验通过] Qwen3-TTS 与 IndexTTS-2 运行时均已就绪！')"
+".venv_tts\Scripts\python.exe" -c "from qwen_tts import Qwen3TTSModel; from indextts.infer_v2 import IndexTTS2; print('[校验通过] Qwen3-TTS 与 IndexTTS-2 全部推理依赖已就绪！')"
 if errorlevel 1 (
     echo [错误] TTS 推理模块校验未通过！
     if "%AUTO_CALL%"=="0" pause
@@ -162,7 +162,7 @@ Alpha 便携包默认不包含数 GB 级别的本地 TTS 模型权重。
 - IndexTTS-2/                      (IndexTTS-2 强演技情绪解耦)
 """
 
-RELEASE_NOTES_MD = """# TRPG-Replay Studio v0.1.1-alpha Release Notes
+RELEASE_NOTES_MD = """# TRPG-Replay Studio v0.1.2-alpha Release Notes
 
 ## Highlights
 - **Python + Rust Hybrid Engine (`trpg_core 0.1.0`)**: Built-in precompiled Rust native extension (`prebuilt_rust/`) delivers ~13ms RGL parsing and 60fps virtual-scroll editing on million-character scripts.

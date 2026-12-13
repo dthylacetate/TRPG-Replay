@@ -39,8 +39,7 @@ class IndexTTS2Engine(BaseTTSEngine):
             from indextts.infer_v2 import IndexTTS2
         except ImportError as exc:
             raise RuntimeError(
-                "IndexTTS2 is not installed in tts_server venv. "
-                "Install it from https://github.com/index-tts/index-tts"
+                f"IndexTTS2 依赖缺失 ({type(exc).__name__}: {exc})，请重新运行 setup_env.bat 补全依赖。"
             ) from exc
 
         cfg_path = self.model_dir / "config.yaml"

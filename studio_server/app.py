@@ -587,6 +587,10 @@ class TtsStartReq(BaseModel):
     warmup: bool = True
 
 
+class TtsWarmupReq(BaseModel):
+    engine: Optional[str] = None
+
+
 class PreferencesUpdateReq(BaseModel):
     values: Dict[str, Any]
 
@@ -1613,9 +1617,54 @@ def api_models_status() -> Dict[str, Any]:
     return {
         "ok": True,
         **inspect_models(engine_runtimes=runtimes),
+        "active_engine": (health or {}).get("active_engine"),
         "tts_managed": tts_manager.get_state(),
         "download": model_download_mgr.get_download_state(),
     }
+
+
+@app.post("/api/tts/warmup")
+def api_tts_warmup(req: Optional[TtsWarmupReq] = None) -> Dict[str, Any]:
+    """Manually load a local TTS model into GPU VRAM."""
+    health = tts_manager.ping_health(timeout=0.8)
+    if health is None:
+        if not tts_manager.ensure_started(auto_warmup=False):
+            st = tts_manager.get_state()
+            raise HTTPException(status_code=503, detail=st.get("last_error") or "本地 TTS 服务未就绪")
+        health = tts_manager.ping_health(timeout=1.5) or {}
+
+    runtimes = health.get("engine_runtimes") or {}
+    models_info = inspect_models(engine_runtimes=runtimes if runtimes else None)
+    by_id = {m["id"]: m for m in models_info.get("models") or []}
+
+    target = (req.engine or "").strip().lower() if (req and req.engine) else ""
+    if not target:
+        for cand, mid in (("qwen3", "qwen3_base"), ("indextts2", "indextts2"), ("qwen3_design", "qwen3_design")):
+            if (by_id.get(mid) or {}).get("status") == "ready":
+                target = cand
+                break
+    if not target:
+        target = "qwen3"
+
+    log_hub.emit(f"正在手动载入本地 TTS 引擎「{target}」到显存...", level="INFO", source="LocalTTS")
+    try:
+        resp = requests.post(f"{mcp_mod.TTS_SERVER_URL}/warmup", params={"engine": target}, timeout=180)
+    except Exception as exc:
+        log_hub.emit(f"手动载入 TTS 模型失败: {exc}", level="ERROR", source="LocalTTS")
+        raise HTTPException(status_code=503, detail=f"连接本地 TTS 服务失败: {exc}")
+
+    if resp.status_code != 200:
+        detail = resp.text[:400]
+        try:
+            detail = resp.json().get("detail") or detail
+        except Exception:
+            pass
+        log_hub.emit(f"手动载入「{target}」失败: {detail}", level="ERROR", source="LocalTTS")
+        raise HTTPException(status_code=resp.status_code, detail=detail)
+
+    data = resp.json()
+    log_hub.emit(f"已成功载入本地 TTS 引擎「{data.get('active_engine') or target}」", level="INFO", source="LocalTTS")
+    return {"ok": True, **data}
 
 
 @app.post("/api/models/download")

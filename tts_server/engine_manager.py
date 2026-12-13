@@ -20,7 +20,7 @@ def check_engine_runtimes() -> Dict[str, bool]:
     qwen_ok = importlib.util.find_spec("qwen_tts") is not None
 
     ensure_indextts_on_path()
-    idx_deps = ("indextts", "omegaconf", "einops")
+    idx_deps = ("indextts", "omegaconf", "einops", "whisper")
     wetext_ok = (
         importlib.util.find_spec("wetext") is not None
         or importlib.util.find_spec("WeTextProcessing") is not None

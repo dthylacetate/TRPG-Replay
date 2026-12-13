@@ -5,10 +5,27 @@
 from pathlib import Path
 from typing import Optional
 
-from ..config import QWEN3_BASE_MODEL, QWEN3_DESIGN_MODEL, QWEN3_DEVICE, QWEN3_DTYPE
+from ..config import MODELS_DIR, QWEN3_BASE_MODEL, QWEN3_DESIGN_MODEL, QWEN3_DEVICE, QWEN3_DTYPE
 from ..voice_library import VoiceInfo, ResolvedEmotion
 from .base import BaseTTSEngine
 from .indextts2_engine import _apply_speed_ffmpeg
+
+
+def _has_qwen_files(folder: Path) -> bool:
+    return folder.is_dir() and (folder / "config.json").is_file() and any(folder.glob("*.safetensors"))
+
+
+def _resolve_qwen_local_dir(dir_name: str, hf_cache_name: str) -> Optional[Path]:
+    """Dynamically locate local Qwen3-TTS weights in models/ or HuggingFace local cache."""
+    local_dir = MODELS_DIR / dir_name
+    if _has_qwen_files(local_dir):
+        return local_dir
+    snaps = Path.home() / ".cache" / "huggingface" / "hub" / hf_cache_name / "snapshots"
+    if snaps.is_dir():
+        for snap in sorted(snaps.iterdir(), reverse=True):
+            if _has_qwen_files(snap):
+                return snap
+    return None
 
 
 def _resolve_torch_dtype(dtype_name: str):
@@ -55,10 +72,24 @@ class Qwen3CloneEngine(BaseTTSEngine):
             ) from exc
 
         dtype = _resolve_torch_dtype(self.dtype_name)
+        local_path = _resolve_qwen_local_dir(
+            "Qwen3-TTS-12Hz-1.7B-Base",
+            "models--Qwen--Qwen3-TTS-12Hz-1.7B-Base",
+        )
+        if local_path is None:
+            cand = Path(self.model_id)
+            if _has_qwen_files(cand):
+                local_path = cand
+        if local_path is None:
+            raise FileNotFoundError(
+                "未找到本地 Qwen3-TTS Base 模型权重，请点击底部状态栏 TTS 打开「模型管理与下载」通过 ModelScope 下载。"
+            )
+
         self._model = Qwen3TTSModel.from_pretrained(
-            self.model_id,
+            str(local_path),
             device_map=self.device,
             dtype=dtype,
+            local_files_only=True,
         )
         self._prompt_cache.clear()
         self.is_loaded = True
@@ -153,10 +184,24 @@ class Qwen3DesignEngine(BaseTTSEngine):
             ) from exc
 
         dtype = _resolve_torch_dtype(self.dtype_name)
+        local_path = _resolve_qwen_local_dir(
+            "Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+            "models--Qwen--Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+        )
+        if local_path is None:
+            cand = Path(self.model_id)
+            if _has_qwen_files(cand):
+                local_path = cand
+        if local_path is None:
+            raise FileNotFoundError(
+                "未找到本地 Qwen3-TTS VoiceDesign 模型权重，请点击底部状态栏 TTS 打开「模型管理与下载」通过 ModelScope 下载。"
+            )
+
         self._model = Qwen3TTSModel.from_pretrained(
-            self.model_id,
+            str(local_path),
             device_map=self.device,
             dtype=dtype,
+            local_files_only=True,
         )
         self.is_loaded = True
 

@@ -3337,11 +3337,44 @@ $("status-tts-btn").onclick = () => {
   checkTtsStatus();
   openModelManagerModal(false);
 };
+async function loadTtsModelIntoVram(engine = null, triggerBtn = null) {
+  const prevTxt = triggerBtn ? triggerBtn.textContent : "";
+  if (triggerBtn) {
+    triggerBtn.disabled = true;
+    triggerBtn.textContent = "载入中...";
+  }
+  $("tts-status-text").textContent = "TTS: 正在载入模型...";
+  toast(`正在载入本地 TTS 模型${engine ? ` (${engine})` : ""} 到显存，请稍候...`, "info", 4500);
+  try {
+    const res = await api("/api/tts/warmup", {
+      method: "POST",
+      body: engine ? { engine } : {},
+    });
+    toast(`已载入本地 TTS 引擎: ${res.active_engine || engine || "就绪"}`, "ok", 3500);
+    await checkTtsStatus();
+    if (!$("modal-model-manager").classList.contains("hidden")) {
+      await refreshModelManagerStatus();
+    }
+  } catch (e) {
+    toast(`载入模型失败: ${e.message}`, "err", 6000);
+    await checkTtsStatus();
+  } finally {
+    if (triggerBtn) {
+      triggerBtn.disabled = false;
+      triggerBtn.textContent = prevTxt;
+    }
+  }
+}
+
+$("btn-load-vram").onclick = () => loadTtsModelIntoVram(null, $("btn-load-vram"));
 $("btn-unload-vram").onclick = async () => {
   try {
     await api("/api/tts/unload", { method: "POST" });
     toast("已卸载本地 TTS 模型显存", "ok");
-    checkTtsStatus();
+    await checkTtsStatus();
+    if (!$("modal-model-manager").classList.contains("hidden")) {
+      await refreshModelManagerStatus();
+    }
   } catch (e) {
     toast(`卸载失败: ${e.message}`, "err");
   }
@@ -3360,6 +3393,12 @@ function renderModelManagerState(data) {
   const models = data.models || [];
   const dl = data.download || {};
   const managed = data.tts_managed || {};
+  const activeEng = (data.active_engine || "").toLowerCase();
+  const modelToEngine = {
+    qwen3_base: "qwen3",
+    qwen3_design: "qwen3_design",
+    indextts2: "indextts2",
+  };
 
   $("mm-models-dir").value = data.models_dir || "";
 
@@ -3370,7 +3409,7 @@ function renderModelManagerState(data) {
     warnBox.textContent = "提示：未检测到 `.venv_tts` 语音合成虚拟环境。你可以先在此下载模型权重，之后运行根目录 `setup_env.bat` 补齐推理环境即可使用本地 TTS。";
   } else if (hasMissingRuntime) {
     warnBox.classList.remove("hidden");
-    warnBox.textContent = "警告：检测到部分模型权重已下载，但 `.venv_tts` 缺少对应的 Python 推理依赖（例如 `indextts` 或 `wetext`/`omegaconf`），请重新运行根目录 `setup_env.bat` 补全依赖！";
+    warnBox.textContent = "警告：检测到部分模型权重已下载，但 `.venv_tts` 缺少对应的 Python 推理依赖（例如 `indextts` / `whisper` / `wetext`），请重新运行根目录 `setup_env.bat` 补全依赖！";
   } else {
     warnBox.classList.add("hidden");
   }
@@ -3391,7 +3430,14 @@ function renderModelManagerState(data) {
       const badgeTxt = status === "ready"
         ? "已就绪"
         : (status === "missing_runtime" ? "缺推理依赖（请重新运行 setup_env.bat）" : "未下载");
-      const card = document.createElement("label");
+      const cardEng = modelToEngine[m.id] || "";
+      const isLoadedInVram = Boolean(cardEng && activeEng === cardEng);
+      const actionBtnHtml = status === "ready" && cardEng
+        ? (isLoadedInVram
+            ? `<button type="button" class="vsc-btn sm mm-act-unload" data-engine="${esc(cardEng)}">✓ 已载入显存 (卸载)</button>`
+            : `<button type="button" class="vsc-btn sm primary mm-act-load" data-engine="${esc(cardEng)}">载入到显存</button>`)
+        : "";
+      const card = document.createElement("div");
       card.className = `mm-card ${status === "ready" ? "installed" : ""}`;
       card.innerHTML = `
         <input type="checkbox" data-model-id="${esc(m.id)}" ${checked ? "checked" : ""} ${dl.active ? "disabled" : ""} />
@@ -3401,12 +3447,26 @@ function renderModelManagerState(data) {
             <div class="mm-card-meta">
               <span>${esc(m.size_hint || "")}</span>
               <span class="mm-badge ${badgeCls}">${badgeTxt}</span>
+              ${actionBtnHtml}
             </div>
           </div>
           <div class="mm-card-desc">${esc(m.subtitle || "")}</div>
           ${(m.weights_installed || m.installed) ? `<div class="mm-card-path">位置: ${esc(m.location || m.target_dir)}</div>` : ""}
         </div>
       `;
+      const loadBtn = card.querySelector(".mm-act-load");
+      if (loadBtn) {
+        loadBtn.onclick = () => loadTtsModelIntoVram(loadBtn.dataset.engine, loadBtn);
+      }
+      const unloadBtn = card.querySelector(".mm-act-unload");
+      if (unloadBtn) {
+        unloadBtn.onclick = async () => {
+          await api("/api/tts/unload", { method: "POST" });
+          toast("已卸载显存", "ok");
+          await checkTtsStatus();
+          await refreshModelManagerStatus();
+        };
+      }
       listEl.appendChild(card);
     }
   }

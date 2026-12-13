@@ -61,7 +61,7 @@ TRPG-Replay/
 
 ### 方式一：使用 Alpha Release 便携包（推荐）
 
-1. 在 Releases 页面下载 `TRPG-Replay-Studio-v0.1.1-alpha-win64.zip` 并解压到全英文/无特殊权限路径。
+1. 在 Releases 页面下载 `TRPG-Replay-Studio-v0.1.2-alpha-win64.zip` 并解压到全英文/无特殊权限路径。
 2. 直接双击 **`TRPG-Replay Studio.bat`**（或先运行 **`setup_env.bat`**）：
    - 首次启动会自动检测并一次性完整安装桌面环境 `.venv_app`（含预编译 Rust 内核）与**双引擎本地 TTS 环境 `.venv_tts`（同时内置 Qwen3-TTS 与 IndexTTS-2 全部推理依赖）**，无需任何手动二次安装；
    - 环境就绪后自动弹出主程序，若 `models/` 尚无模型权重，软件会立即引导进入 **模型检测与下载向导**，选择 `ModelScope 魔搭` 一键高速下载并查看实时进度条；
@@ -85,7 +85,7 @@ TRPG-Replay/
    python -m venv .venv_tts
    .\.venv_tts\Scripts\pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124
    .\.venv_tts\Scripts\pip install -r tts_server\requirements.txt qwen-tts
-   .\.venv_tts\Scripts\pip install omegaconf einops munch jieba cn2an g2p-en wetext sentencepiece librosa safetensors accelerate modelscope descript-audiotools json5
+   .\.venv_tts\Scripts\pip install omegaconf einops munch jieba cn2an g2p-en wetext sentencepiece librosa safetensors accelerate modelscope descript-audiotools json5 openai-whisper tiktoken fugashi unidic-lite opencv-python textstat
    .\.venv_tts\Scripts\pip install --no-deps --ignore-requires-python -e third_party\index-tts
    ```
 3. 将 `ffmpeg.exe` 与 `ffprobe.exe` 放入 `bin/` 目录。

@@ -16,7 +16,13 @@ import wave
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import sys
+
 from studio_server.log_hub import log_hub
+
+_PREBUILT_RUST = Path(__file__).resolve().parent.parent / "prebuilt_rust"
+if _PREBUILT_RUST.is_dir() and str(_PREBUILT_RUST) not in sys.path:
+    sys.path.insert(0, str(_PREBUILT_RUST))
 
 try:
     import trpg_core  # type: ignore

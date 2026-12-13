@@ -45,6 +45,9 @@ from pydantic import BaseModel, Field
 
 from studio_server.log_hub import log_hub  # noqa: E402
 from studio_server import rust_bridge  # noqa: E402
+from studio_server.render_client import render_client  # noqa: E402
+from studio_server.model_manager import inspect_models, model_download_mgr  # noqa: E402
+from studio_server.tts_manager import tts_manager  # noqa: E402
 
 log_hub.install_stdio_capture()
 log_hub.emit("TRPG-Replay Studio 后端已启动", level="INFO", source="Studio")
@@ -561,6 +564,27 @@ class VoiceDesignProxyReq(BaseModel):
     top_p: Optional[float] = 1.0
     repetition_penalty: Optional[float] = 1.05
     save_to_library: bool = True
+
+
+class ImportVoiceReq(BaseModel):
+    voice_id: str
+    name: str = ""
+    wav_path: str
+    default_engine: str = "qwen3"
+    gender: str = "neutral"
+    description: str = ""
+    ref_text: str = ""
+    tags: List[str] = Field(default_factory=lambda: ["imported"])
+
+
+class ModelDownloadReq(BaseModel):
+    models: List[str]
+    source: str = "modelscope"
+
+
+class TtsStartReq(BaseModel):
+    restart: bool = False
+    warmup: bool = True
 
 
 class PreferencesUpdateReq(BaseModel):
@@ -1496,109 +1520,26 @@ def api_rename_script(req: RenameScriptReq) -> Dict[str, Any]:
 
 @app.post("/api/preview/object")
 def api_preview_object(req: PreviewObjectReq) -> Dict[str, Any]:
-    """Render a single MediaDef object or CharTable subtype onto a 1080p canvas."""
-    import pygame
-
-    proj_file, data = _load_rgpj(req.project_path)
+    """Render a single MediaDef object or CharTable subtype onto a 1080p canvas via isolated worker."""
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-
-    with mcp_mod._project_context(str(proj_file)):
-        mdf, _ctb = mcp_mod._build_runtime_objects(data)
-        cfg_dict = data.get("config") or {}
-        RplConfig(dict_input=cfg_dict).execute()
-        media_objs = mdf.execute()
-        W, H = int(cfg_dict.get("Width", 1920)), int(cfg_dict.get("Height", 1080))
-        surface = pygame.Surface((W, H), pygame.SRCALPHA)
-        # Checkerboard subtle dark backdrop so transparent PNGs & bubbles are clearly visible
-        surface.fill((28, 28, 30, 255))
-        step = 40
-        for y in range(0, H, step):
-            for x in range(0, W, step):
-                if ((x // step) + (y // step)) % 2 == 0:
-                    pygame.draw.rect(surface, (36, 36, 39, 255), (x, y, step, step))
-
-        info_text = ""
-        if req.kind == "media":
-            sec = (data.get("mediadef") or {}).get(req.key)
-            if not sec:
-                raise HTTPException(status_code=404, detail=f"Media '{req.key}' not found")
-            mtype = sec.get("type", "")
-            media_obj = media_objs.get(req.key)
-            if media_obj is None:
-                info_text = f"对象 {req.key} ({mtype}) 无法实例化或为音频对象"
-            elif mtype in ("Pos", "FreePos"):
-                px, py = media_obj.get()
-                pygame.draw.line(surface, (0, 120, 212), (px - 24, py), (px + 24, py), 3)
-                pygame.draw.line(surface, (0, 120, 212), (px, py - 24), (px, py + 24), 3)
-                pygame.draw.circle(surface, (220, 180, 40), (int(px), int(py)), 10, 3)
-                info_text = f"坐标 ({px}, {py})"
-            elif mtype in ("PosGrid",):
-                for pt in getattr(media_obj, "_grid", []):
-                    pygame.draw.circle(surface, (220, 180, 40), (int(pt[0]), int(pt[1])), 8, 2)
-                info_text = f"位置网格 {req.key}"
-            elif mtype in ("Text", "StrokeText", "RichText"):
-                try:
-                    rendered = media_obj.draw("测试文本：风声穿过雨夜的拾遗书店。1234567890")
-                    if isinstance(rendered, list):
-                        yy = 120
-                        for line_surf in rendered:
-                            surface.blit(line_surf, (120, yy))
-                            yy += line_surf.get_height() + 12
-                    elif isinstance(rendered, pygame.Surface):
-                        surface.blit(rendered, (120, 120))
-                except Exception as exc:
-                    info_text = f"字体渲染提示: {exc}"
-            elif mtype in ("Bubble", "Balloon", "DynamicBubble", "ChatWindow"):
-                try:
-                    if hasattr(media_obj, "display"):
-                        media_obj.display(surface=surface, text="这是一段用于预览气泡排版与换行的测试对话文本。", header="角色名")
-                except Exception as exc:
-                    info_text = f"气泡渲染提示: {exc}"
-            elif mtype in ("Background", "Animation", "GroupedAnimation"):
-                try:
-                    if hasattr(media_obj, "display"):
-                        media_obj.display(surface=surface)
-                    # Draw subtle bounding box
-                    if hasattr(media_obj, "pos") and hasattr(media_obj, "size"):
-                        px, py = media_obj.pos.get()
-                        sw, sh = media_obj.size
-                        pygame.draw.rect(surface, (0, 180, 120), (int(px), int(py), int(sw), int(sh)), 2)
-                except Exception as exc:
-                    info_text = f"图像渲染提示: {exc}"
-            else:
-                info_text = f"{req.key} ({mtype})"
-
-        elif req.kind == "character":
-            sec = (data.get("chartab") or {}).get(req.key)
-            if not sec:
-                raise HTTPException(status_code=404, detail=f"Character '{req.key}' not found")
-            am_name = sec.get("Animation", "NA")
-            bb_name = sec.get("Bubble", "NA")
-            if am_name and am_name != "NA" and am_name in media_objs:
-                try:
-                    media_objs[am_name].display(surface=surface)
-                except Exception:
-                    pass
-            if bb_name and bb_name != "NA" and bb_name in media_objs:
-                try:
-                    media_objs[bb_name].display(
-                        surface=surface,
-                        text=f"你好，我是 {sec.get('Name', '')}（{sec.get('Subtype', 'default')}）。这是立绘与气泡的组合预览。",
-                        header=sec.get("Name", ""),
-                    )
-                except Exception:
-                    pass
-            info_text = f"立绘: {am_name} | 气泡: {bb_name}"
-
-        safe_key = "".join(c if c.isalnum() or c in "-_." else "_" for c in req.key)
-        out_path = CACHE_DIR / f"obj_{req.kind}_{safe_key}.png"
-        pygame.image.save(surface, str(out_path))
-        pygame.quit()
-
+    res = render_client.request(
+        {
+            "op": "preview_object",
+            "project_path": req.project_path,
+            "kind": req.kind,
+            "key": req.key,
+            "cache_dir": str(CACHE_DIR),
+        },
+        timeout=30.0,
+    )
+    if not res.get("ok"):
+        status = int(res.get("status_code") or 500)
+        detail = res.get("detail") or res.get("error") or "Object preview failed"
+        raise HTTPException(status_code=status, detail=detail)
     return {
         "ok": True,
-        "image_path": str(out_path),
-        "info": info_text,
+        "image_path": res["image_path"],
+        "info": res.get("info", ""),
         "ts": int(time.time() * 1000),
     }
 
@@ -1635,7 +1576,40 @@ def api_get_local_file(path: str = Query(...)):
 
 @app.get("/api/tts/status")
 def api_tts_status() -> Dict[str, Any]:
-    return mcp_mod.tts_server_status()
+    res = dict(mcp_mod.tts_server_status() or {})
+    res["managed"] = tts_manager.get_state()
+    return res
+
+
+@app.post("/api/tts/start")
+def api_tts_start(req: Optional[TtsStartReq] = None) -> Dict[str, Any]:
+    restart = bool(req.restart) if req else False
+    warmup = bool(req.warmup) if req else True
+    if restart:
+        tts_manager.restart(auto_warmup=warmup)
+    else:
+        tts_manager.ensure_started_async(auto_warmup=warmup)
+    return {"ok": True, "managed": tts_manager.get_state()}
+
+
+@app.get("/api/models/status")
+def api_models_status() -> Dict[str, Any]:
+    return {
+        "ok": True,
+        **inspect_models(),
+        "tts_managed": tts_manager.get_state(),
+        "download": model_download_mgr.get_download_state(),
+    }
+
+
+@app.post("/api/models/download")
+def api_models_download(req: ModelDownloadReq) -> Dict[str, Any]:
+    return model_download_mgr.start_download(req.models, req.source)
+
+
+@app.post("/api/models/cancel")
+def api_models_cancel() -> Dict[str, Any]:
+    return model_download_mgr.cancel_download()
 
 
 @app.post("/api/tts/unload")
@@ -1673,6 +1647,60 @@ def api_design_voice(req: VoiceDesignProxyReq):
     if req.save_to_library:
         return resp.json()
     return Response(content=resp.content, media_type="audio/wav")
+
+
+@app.post("/api/voices/import")
+def api_import_voice(req: ImportVoiceReq) -> Dict[str, Any]:
+    """Import a local reference audio (.wav/.mp3/.ogg/.flac) as a reusable character voice."""
+    import re
+    import yaml
+
+    vid = (req.voice_id or "").strip()
+    if not re.match(r"^[A-Za-z0-9_-]{2,48}$", vid):
+        raise HTTPException(status_code=400, detail="音色 ID 只能包含英文字母、数字、下划线或连字符（2~48位）")
+
+    src = Path((req.wav_path or "").strip().strip('"')).expanduser().resolve()
+    if not src.is_file():
+        raise HTTPException(status_code=404, detail=f"找不到音频文件: {src}")
+
+    vdir = VOICES_DIR / vid
+    vdir.mkdir(parents=True, exist_ok=True)
+    dest_wav = vdir / "ref.wav"
+
+    if src.suffix.lower() == ".wav":
+        shutil.copy2(src, dest_wav)
+    else:
+        ffmpeg_bin = REPO_ROOT / "bin" / "ffmpeg.exe"
+        ffmpeg_exe = str(ffmpeg_bin) if ffmpeg_bin.is_file() else (shutil.which("ffmpeg") or "ffmpeg")
+        res = subprocess.run(
+            [ffmpeg_exe, "-y", "-i", str(src), "-ac", "1", "-ar", "24000", str(dest_wav)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if res.returncode != 0 or not dest_wav.is_file():
+            raise HTTPException(status_code=500, detail=f"音频转码失败 ({src.suffix}): {res.stderr[-300:]}")
+
+    eng = (req.default_engine or "qwen3").strip().lower()
+    if eng not in ("qwen3", "indextts2"):
+        eng = "qwen3"
+
+    meta = {
+        "id": vid,
+        "name": (req.name or "").strip() or vid,
+        "description": (req.description or "").strip() or f"由本地音频 {src.name} 导入的音色",
+        "default_engine": eng,
+        "gender": (req.gender or "neutral").strip() or "neutral",
+        "tags": [t.strip() for t in (req.tags or []) if str(t).strip()] or ["imported"],
+        "ref_audio": "ref.wav",
+        "ref_text": (req.ref_text or "").strip(),
+    }
+    meta_path = vdir / "meta.yaml"
+    meta_path.write_text(yaml.safe_dump(meta, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    log_hub.emit(f"已导入本地音色 {vid} ({meta['name']}, 默认引擎={eng})", level="INFO", source="VoiceLib")
+    return {"ok": True, "voice_id": vid, "voice": meta}
 
 
 @app.post("/api/tts/synthesize_script")
@@ -1831,7 +1859,16 @@ _preview_proc: Optional[subprocess.Popen] = None
 
 @app.post("/api/preview/frame")
 def api_preview_frame(req: PreviewFrameReq) -> Dict[str, Any]:
-    res = mcp_mod.render_preview_frame(**req.model_dump())
+    res = render_client.request(
+        {
+            "op": "preview_frame",
+            "project_path": req.project_path,
+            "script_name": req.script_name,
+            "line_index": req.line_index,
+            "frame_index": req.frame_index,
+        },
+        timeout=45.0,
+    )
     if isinstance(res, dict) and res.get("ok") and not res.get("image_path"):
         res["image_path"] = res.get("output_png") or res.get("output_path")
     return res
@@ -1930,7 +1967,10 @@ def api_export_mp4(req: ExportVideoReq) -> Dict[str, Any]:
     t0 = time.time()
     log_hub.emit(f"开始导出 1080p MP4 视频：剧本「{req.script_name}」", level="INFO", source="Export")
     try:
-        res = mcp_mod.export_video(**req.model_dump())
+        res = render_client.request(
+            {"op": "export_mp4", **req.model_dump()},
+            timeout=900.0,
+        )
     except Exception as exc:
         log_hub.emit(f"导出 MP4 异常：{exc}\n{traceback.format_exc()}", level="ERROR", source="Export")
         raise

@@ -25,7 +25,17 @@ voices/**/*.wav
 
 # Output & temporary files
 output/
+release/
+dist/
+test/
 sample_project/audio/
+sample_project/audio_shiyi/
+sample_project/backup/
+sample_project/previews/
+sample_project/voice/
+sample_project/shiyi_bookstore.rgpj
+tutorial_project/audio/
+tutorial_project/previews/
 *.mp4
 *.prproj.xml
 *.log

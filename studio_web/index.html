@@ -662,36 +662,206 @@
     </div>
   </footer>
 
-  <!-- Modal: Voice Design Studio -->
+  <!-- Modal: Voice Design Studio (Full Traits + Multi-Engine + Local Import) -->
   <div class="modal-backdrop hidden" id="modal-voice-design">
-    <div class="modal wide">
+    <div class="modal wide vd-modal">
       <div class="modal-header">
-        <span>捏新音色 (Qwen3-TTS VoiceDesign)</span>
+        <span>声线捏脸台 &amp; 音色导入 (Voices Studio)</span>
         <button class="icon-btn sm modal-close">×</button>
       </div>
-      <div class="modal-body">
-        <div class="form-grid-2">
-          <div><label>音色 ID (英文/下划线)</label><input id="vd-id" placeholder="如 detective_calm" /></div>
-          <div><label>显示名称</label><input id="vd-name" placeholder="如 沉稳侦探" /></div>
+      <div class="vd-tabs">
+        <button class="vd-tab active" data-vd-tab="design">AI 声线捏脸台 (Qwen3 VoiceDesign)</button>
+        <button class="vd-tab" data-vd-tab="import">导入本地参考音频 (.wav / .mp3 / .ogg)</button>
+      </div>
+
+      <!-- Tab 1: AI Voice Design -->
+      <div id="vd-pane-design">
+        <div class="modal-body vd-body">
+          <div class="vd-notice">
+            说明：由 <strong>Qwen3-TTS VoiceDesign</strong> 根据维度描述先捏出参考样本 <code>ref.wav</code>；入库后可自由指定由 <strong>Qwen3-TTS</strong> 或 <strong>IndexTTS2</strong> 执行全剧本合成（通过下方「默认合成引擎」或角色表切换）。
+          </div>
+
+          <div class="vd-sec">
+            <div class="vd-sec-title">基础信息与快速模板</div>
+            <div class="form-grid-2">
+              <div>
+                <label>快速声线模板</label>
+                <select id="vd-preset">
+                  <option value="custom">自定义（手动搭配）</option>
+                  <option value="kp_mystery">悬疑女KP（知性神秘）</option>
+                  <option value="detective_rough">硬汉大叔侦探（低沉沙哑）</option>
+                  <option value="investigator_genki">元气调查员（清亮活泼）</option>
+                  <option value="scholar_calm">冷静学霸青年（干练克制）</option>
+                  <option value="villain_gentleman">优雅反派绅士（磁性危险）</option>
+                  <option value="child_eerie">阴森古宅孩童（轻细诡秘）</option>
+                  <option value="dice_ai">机械AI骰娘（平直清脆）</option>
+                </select>
+              </div>
+              <div>
+                <label>入库后默认合成引擎</label>
+                <select id="vd-engine">
+                  <option value="qwen3">Qwen3-TTS（自然高保真）</option>
+                  <option value="indextts2">IndexTTS2（强演技 / 情绪解耦）</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-grid-4" style="margin-top:6px">
+              <div><label>音色 ID (英文/下划线)</label><input id="vd-id" value="custom_voice_01" placeholder="如 detective_calm" /></div>
+              <div><label>中文显示名</label><input id="vd-name" value="自定义角色" placeholder="如 沉稳侦探" /></div>
+              <div>
+                <label>目标语种</label>
+                <select id="vd-lang">
+                  <option value="Chinese">中文 (Chinese)</option>
+                  <option value="English">英文 (English)</option>
+                  <option value="Japanese">日文 (Japanese)</option>
+                </select>
+              </div>
+              <div><label>角色标签 (逗号分隔)</label><input id="vd-tags" value="自定义, 跑团" placeholder="侦探, 冷静" /></div>
+            </div>
+          </div>
+
+          <div class="vd-sec">
+            <div class="vd-sec-hdr">
+              <span class="vd-sec-title">5 维度声线拼装器（点选自动更新指令，亦可手改细节）</span>
+              <button type="button" id="btn-vd-rebuild" class="vsc-btn sm">↻ 重新拼装描述</button>
+            </div>
+            <div class="form-grid-5">
+              <div>
+                <label>性别</label>
+                <select id="vd-gender">
+                  <option value="female">女性</option>
+                  <option value="male">男性</option>
+                  <option value="neutral">中性</option>
+                </select>
+              </div>
+              <div>
+                <label>年龄</label>
+                <select id="vd-age">
+                  <option value="儿童">儿童</option>
+                  <option value="少年少女">少年少女</option>
+                  <option value="青年" selected>青年</option>
+                  <option value="中年">中年</option>
+                  <option value="老年">老年</option>
+                </select>
+              </div>
+              <div>
+                <label>音色质感</label>
+                <select id="vd-timbre">
+                  <option value="温润柔和" selected>温润柔和</option>
+                  <option value="清亮通透">清亮通透</option>
+                  <option value="低沉磁性">低沉磁性</option>
+                  <option value="沙哑粗犷">沙哑粗犷</option>
+                  <option value="冷静干练">冷静干练</option>
+                  <option value="甜美软萌">甜美软萌</option>
+                  <option value="诡秘阴郁">诡秘阴郁</option>
+                  <option value="机械电子感">机械电子感</option>
+                </select>
+              </div>
+              <div>
+                <label>语速节奏</label>
+                <select id="vd-pace">
+                  <option value="偏慢沉稳">偏慢沉稳</option>
+                  <option value="适中自然" selected>适中自然</option>
+                  <option value="偏快活泼">偏快活泼</option>
+                </select>
+              </div>
+              <div>
+                <label>情绪底色</label>
+                <select id="vd-mood">
+                  <option value="平静自然">平静自然</option>
+                  <option value="悬疑低语" selected>悬疑低语</option>
+                  <option value="热情开朗">热情开朗</option>
+                  <option value="严肃冷峻">严肃冷峻</option>
+                  <option value="温柔治愈">温柔治愈</option>
+                  <option value="戏谑吐槽">戏谑吐槽</option>
+                </select>
+              </div>
+            </div>
+            <label style="margin-top:6px">自然语言音色指令</label>
+            <textarea id="vd-desc" rows="2" placeholder="青年女性声音，音色温润柔和，语速适中自然，带着悬疑低语的语气底色，吐字清晰自然。"></textarea>
+            <label style="margin-top:4px">参考音频台词 (生成 ref.wav 所用朗读文本，建议 15–35 字)</label>
+            <textarea id="vd-text" rows="2">雨夜的书店里只剩下一盏台灯亮着，桌上的账簿翻到了最后一页。</textarea>
+          </div>
+
+          <div class="vd-sec">
+            <div class="vd-sec-title">采样与抽卡参数（影响音色稳定度与随机变化）</div>
+            <div class="form-grid-4 vd-sliders">
+              <div>
+                <label>随机种子 Seed</label>
+                <div class="input-with-btn">
+                  <input id="vd-seed" type="number" value="42" />
+                  <button type="button" id="btn-vd-rand" class="vsc-btn sm" title="随机更换种子">随机</button>
+                </div>
+              </div>
+              <div>
+                <div class="vd-slider-lbl"><label>创意度 Temp</label><span id="vd-temp-val">0.90</span></div>
+                <input id="vd-temp" type="range" min="0.3" max="1.5" step="0.05" value="0.90" />
+              </div>
+              <div>
+                <div class="vd-slider-lbl"><label>Top-P</label><span id="vd-topp-val">1.00</span></div>
+                <input id="vd-topp" type="range" min="0.5" max="1.0" step="0.05" value="1.00" />
+              </div>
+              <div>
+                <div class="vd-slider-lbl"><label>重复惩罚 Rep</label><span id="vd-rep-val">1.05</span></div>
+                <input id="vd-rep" type="range" min="1.0" max="1.3" step="0.05" value="1.05" />
+              </div>
+            </div>
+          </div>
+
+          <div id="vd-status-line" class="muted small">提示：可先点「试听抽卡」测试音色效果，满意后再点「保存到音色库」。</div>
+          <div id="vd-audio-box" class="vd-audio-box hidden">
+            <audio id="vd-audio" controls></audio>
+          </div>
         </div>
-        <label>声音特征描述 (自然语言)</label>
-        <textarea id="vd-desc" rows="2" placeholder="例如：30岁男性，低沉克制、带有轻微烟嗓和冷静叙事感，语速适中"></textarea>
-        <label>参考音频台词 (建议 15-30 字中文)</label>
-        <textarea id="vd-text" rows="2">雨夜的书店里只剩下一盏台灯亮着，桌上的账簿翻到了最后一页。</textarea>
-        <div class="form-grid-4">
-          <div><label>Seed</label><input id="vd-seed" type="number" value="42" /></div>
-          <div><label>Temperature</label><input id="vd-temp" type="number" step="0.05" value="0.9" /></div>
-          <div><label>Top P</label><input id="vd-topp" type="number" step="0.05" value="1.0" /></div>
-          <div><label>Rep Penalty</label><input id="vd-rep" type="number" step="0.05" value="1.05" /></div>
-        </div>
-        <div id="vd-audio-box" class="vd-audio-box hidden">
-          <audio id="vd-audio" controls></audio>
+        <div class="modal-footer">
+          <button type="button" class="vsc-btn modal-close">关闭</button>
+          <button type="button" id="btn-vd-preview" class="vsc-btn">仅试听抽卡</button>
+          <button type="button" id="btn-vd-save" class="vsc-btn primary">生成并保存到音色库</button>
         </div>
       </div>
-      <div class="modal-footer">
-        <button id="btn-vd-rand" class="vsc-btn">随机 Seed</button>
-        <button id="btn-vd-preview" class="vsc-btn">试听抽卡</button>
-        <button id="btn-vd-save" class="vsc-btn primary">保存到音色库</button>
+
+      <!-- Tab 2: Import Local Audio -->
+      <div id="vd-pane-import" class="hidden">
+        <div class="modal-body vd-body">
+          <div class="vd-notice">
+            选择一段 3–15 秒的干净单人干声（<code>.wav</code>/<code>.mp3</code>/<code>.ogg</code>/<code>.flac</code>），自动存入 <code>voices/</code> 并用于 <strong>Qwen3-TTS</strong> 或 <strong>IndexTTS2</strong> 零样本克隆。
+          </div>
+          <label>参考音频路径</label>
+          <div class="input-with-btn">
+            <input id="vi-path" placeholder="选择本地 .wav / .mp3 / .ogg 干声文件..." />
+            <button type="button" id="btn-vi-pick" class="vsc-btn sm">浏览音频...</button>
+          </div>
+          <div class="form-grid-2">
+            <div><label>音色 ID (英文/下划线)</label><input id="vi-id" placeholder="如 npc_librarian" /></div>
+            <div><label>中文显示名</label><input id="vi-name" placeholder="如 图书馆管理员" /></div>
+          </div>
+          <div class="form-grid-3">
+            <div>
+              <label>默认合成引擎</label>
+              <select id="vi-engine">
+                <option value="qwen3">Qwen3-TTS（自然高保真）</option>
+                <option value="indextts2">IndexTTS2（强演技 / 情绪解耦）</option>
+              </select>
+            </div>
+            <div>
+              <label>性别</label>
+              <select id="vi-gender">
+                <option value="female">女性</option>
+                <option value="male">男性</option>
+                <option value="neutral" selected>中性</option>
+              </select>
+            </div>
+            <div><label>标签 (逗号分隔)</label><input id="vi-tags" value="导入, 自定义" /></div>
+          </div>
+          <label>音色备注说明</label>
+          <input id="vi-desc" placeholder="例如：由录制干声导入，适合理性男声 NPC" />
+          <label>参考音频原文文本（可选，填写可提升 Qwen3 克隆咬字精准度）</label>
+          <textarea id="vi-reftext" rows="2" placeholder="如果知道该参考音频朗读的具体文字，可填写在此处；留空则使用 x-vector 模式"></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="vsc-btn modal-close">关闭</button>
+          <button type="button" id="btn-vi-save" class="vsc-btn primary">导入到音色库</button>
+        </div>
       </div>
     </div>
   </div>
@@ -742,6 +912,78 @@
         <span id="tpl-footer-hint" class="muted small" style="margin-right:auto">导入时自动复制模板素材到工程目录并重链接 @/ 路径</span>
         <button class="vsc-btn modal-close">取消</button>
         <button id="btn-tpl-import-confirm" class="vsc-btn primary">导入选中模板到当前工程</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: TTS Model Manager & First-Run Downloader -->
+  <div class="modal-backdrop hidden" id="modal-model-manager">
+    <div class="modal wide vd-modal">
+      <div class="modal-header">
+        <span>本地 TTS 模型检测与下载向导</span>
+        <button class="icon-btn sm modal-close">×</button>
+      </div>
+      <div class="modal-body vd-body">
+        <div class="vd-notice" id="mm-intro-banner">
+          检测本地 <code>models/</code> 目录的离线语音合成权重。Alpha 发布包默认不包含数 GB 模型文件；下载完成后，每次打开软件将<strong>自动启动并载入本地 TTS 服务</strong>，无需再单独开启两个窗口。
+        </div>
+        <div id="mm-venv-warn" class="vd-notice hidden" style="border-left-color:var(--warn)"></div>
+
+        <div class="mm-list" id="mm-list"></div>
+
+        <div class="form-grid-2" style="margin-top:2px">
+          <div>
+            <label>下载镜像源</label>
+            <select id="mm-source">
+              <option value="modelscope" selected>ModelScope 魔搭（国内高速推荐）</option>
+              <option value="hf-mirror">HF-Mirror 镜像（hf-mirror.com）</option>
+              <option value="huggingface">HuggingFace 官方（huggingface.co）</option>
+            </select>
+          </div>
+          <div>
+            <label>模型存放目录</label>
+            <input id="mm-models-dir" type="text" readonly />
+          </div>
+        </div>
+
+        <div class="mm-progress-box hidden" id="mm-progress-box">
+          <div class="mm-prog-stats">
+            <span id="mm-msg">准备下载...</span>
+            <span id="mm-percent">0%</span>
+          </div>
+          <div class="mm-bar-track">
+            <div class="mm-bar-fill" id="mm-bar-fill"></div>
+          </div>
+          <div class="mm-prog-stats">
+            <span id="mm-file">-</span>
+            <span><span id="mm-bytes">0 MB / 0 MB</span> · <span id="mm-speed">0 MB/s</span></span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-mm-skip" class="vsc-btn">稍后再说（仅离线编辑）</button>
+        <button type="button" id="btn-mm-cancel" class="vsc-btn danger hidden">取消下载</button>
+        <button type="button" id="btn-mm-start" class="vsc-btn primary">开始下载选中模型</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Reusable Non-Blocking Prompt & Confirm (WebView2 safe) -->
+  <div class="modal-backdrop hidden" id="modal-ui-dialog">
+    <div class="modal">
+      <div class="modal-header">
+        <span id="uidlg-title">提示</span>
+        <button class="icon-btn sm" id="uidlg-close">×</button>
+      </div>
+      <div class="modal-body">
+        <div id="uidlg-msg" class="uidlg-msg"></div>
+        <div id="uidlg-input-wrap">
+          <input id="uidlg-input" type="text" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="uidlg-cancel" class="vsc-btn">取消</button>
+        <button id="uidlg-ok" class="vsc-btn primary">确定</button>
       </div>
     </div>
   </div>

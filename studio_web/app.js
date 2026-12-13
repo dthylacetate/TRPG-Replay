@@ -100,6 +100,86 @@ function hasNativeDialog() {
   return !!(window.pywebview && window.pywebview.api);
 }
 
+function _openUiDialog({ title = "提示", message = "", mode = "prompt", defaultValue = "", placeholder = "", danger = false }) {
+  return new Promise((resolve) => {
+    const backdrop = $("modal-ui-dialog");
+    const titleEl = $("uidlg-title");
+    const msgEl = $("uidlg-msg");
+    const inputWrap = $("uidlg-input-wrap");
+    const inputEl = $("uidlg-input");
+    const okBtn = $("uidlg-ok");
+    const cancelBtn = $("uidlg-cancel");
+    const closeBtn = $("uidlg-close");
+
+    titleEl.textContent = title;
+    msgEl.textContent = message;
+    msgEl.classList.toggle("hidden", !message);
+
+    if (mode === "prompt") {
+      inputWrap.classList.remove("hidden");
+      inputEl.value = defaultValue || "";
+      inputEl.placeholder = placeholder || "";
+    } else {
+      inputWrap.classList.add("hidden");
+    }
+
+    okBtn.className = danger ? "vsc-btn danger" : "vsc-btn primary";
+    okBtn.textContent = danger ? "确认删除" : "确定";
+    backdrop.classList.remove("hidden");
+
+    const cleanup = (val) => {
+      backdrop.classList.add("hidden");
+      okBtn.onclick = null;
+      cancelBtn.onclick = null;
+      closeBtn.onclick = null;
+      inputEl.onkeydown = null;
+      window.removeEventListener("keydown", onEsc, true);
+      resolve(val);
+    };
+    const confirmOk = () => cleanup(mode === "prompt" ? inputEl.value : true);
+    const cancelOut = () => cleanup(mode === "prompt" ? null : false);
+    const onEsc = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        cancelOut();
+      } else if (e.key === "Enter" && mode === "confirm") {
+        e.preventDefault();
+        e.stopPropagation();
+        confirmOk();
+      }
+    };
+
+    okBtn.onclick = confirmOk;
+    cancelBtn.onclick = cancelOut;
+    closeBtn.onclick = cancelOut;
+    inputEl.onkeydown = (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        confirmOk();
+      }
+    };
+    window.addEventListener("keydown", onEsc, true);
+
+    setTimeout(() => {
+      if (mode === "prompt") {
+        inputEl.focus();
+        inputEl.select();
+      } else {
+        okBtn.focus();
+      }
+    }, 20);
+  });
+}
+
+function uiPrompt(message, defaultValue = "", title = "请输入", placeholder = "") {
+  return _openUiDialog({ title, message, mode: "prompt", defaultValue, placeholder });
+}
+
+function uiConfirm(message, title = "确认操作", danger = false) {
+  return _openUiDialog({ title, message, mode: "confirm", danger });
+}
+
 function playAudioUrl(url) {
   const aud = $("global-audio");
   aud.src = url;
@@ -142,6 +222,7 @@ async function boot() {
   bindSettingsEvents();
   bindManualEvents();
   bindVoiceDesignModal();
+  bindModelManagerModal();
   bindNewProjectModal();
   bindTemplatesModal();
   bindCopilotEvents();
@@ -180,6 +261,7 @@ async function boot() {
     if (state.projects.length > 0) {
       await loadProject(state.projects[0].path);
     }
+    checkModelsOnStartup();
   } catch (e) {
     toast(`初始化失败: ${e.message}`, "err", 5000);
   }
@@ -934,7 +1016,7 @@ function getUniqueMediaName(baseName) {
 
 async function createMediaOfType(catKey, mtype, zhLabel) {
   const defaultName = getUniqueMediaName(`新建${zhLabel || mtype}`);
-  const mname = prompt(`请输入新建「${zhLabel || mtype}」的名称：`, defaultName);
+  const mname = await uiPrompt(`请输入新建「${zhLabel || mtype}」的名称：`, defaultName, "新增媒体对象");
   if (!mname || !mname.trim()) return;
   const trimmed = mname.trim();
   const mediadef = (state.project && state.project.mediadef) || {};
@@ -1722,7 +1804,23 @@ function renderSettingsView() {
         </select>
       </div>
       <div class="setting-item"><label class="s-title">语音合成屏蔽符号 (Edit.masked_symbol)</label><div class="s-desc">合成语音前自动过滤掉的字符（例如 *~#）</div><input id="sp-masked" value="${esc(p["Edit.masked_symbol"] || "")}" /></div>
+      <div class="setting-item"><label class="s-title">本地 TTS 模型与服务托管</label><div class="s-desc">检测与下载离线模型权重（Qwen3-TTS / IndexTTS2），或手动重载本地 TTS 服务</div>
+        <div class="row-actions" style="margin-top:6px">
+          <button type="button" id="btn-settings-models" class="vsc-btn primary">管理 / 下载本地 TTS 模型...</button>
+          <button type="button" id="btn-settings-tts-start" class="vsc-btn">启动 / 重载 TTS 服务</button>
+        </div>
+      </div>
     `;
+    $("btn-settings-models").onclick = () => openModelManagerModal(false);
+    $("btn-settings-tts-start").onclick = async () => {
+      try {
+        await api("/api/tts/start", { method: "POST", body: { restart: true, warmup: true } });
+        toast("正在启动/重载本地 TTS 服务...", "ok");
+        checkTtsStatus();
+      } catch (e) {
+        toast(`启动失败: ${e.message}`, "err");
+      }
+    };
   } else if (state.settingsCat === "bia") {
     body.innerHTML = `
       <div class="setting-item"><label class="s-title">骰子规则模式 (BIA.dice_mode)</label><div class="s-desc">决定 &lt;dice&gt;: 动画中大成功/大失败的判定规则</div>
@@ -1859,8 +1957,8 @@ async function pickLocalFiles(kind = "all", allowMultiple = true) {
   if (hasNativeDialog()) {
     return await window.pywebview.api.pick_files(kind, allowMultiple, state.projectPath || null);
   }
-  const p = prompt("请输入本地文件绝对路径（在桌面端中将弹出系统文件选择器）：");
-  return p ? [p.trim()] : [];
+  const p = await uiPrompt("请输入本地文件绝对路径（在桌面端中将弹出系统文件选择器）：", "", "选择本地文件");
+  return p && p.trim() ? [p.trim()] : [];
 }
 
 async function actionOpenProject() {
@@ -1868,7 +1966,7 @@ async function actionOpenProject() {
   if (hasNativeDialog()) {
     path = await window.pywebview.api.open_project(state.projectPath || null);
   } else {
-    path = prompt("请输入 .rgpj 工程文件完整路径：");
+    path = await uiPrompt("请输入 .rgpj 工程文件完整路径：", state.projectPath || "", "打开工程");
   }
   if (path) {
     await loadProject(path);
@@ -1884,7 +1982,7 @@ async function actionSaveAs() {
     const defName = ((state.project && state.project.config && state.project.config.Name) || "project") + ".rgpj";
     target = await window.pywebview.api.save_project_as(defName, state.projectPath);
   } else {
-    target = prompt("另存为 .rgpj 路径：", state.projectPath);
+    target = await uiPrompt("另存为 .rgpj 路径：", state.projectPath, "工程另存为");
   }
   if (!target) return;
   try {
@@ -1924,7 +2022,7 @@ async function actionExportFiles() {
   if (hasNativeDialog()) {
     folder = await window.pywebview.api.pick_folder(state.projectPath);
   } else {
-    folder = prompt("请输入导出目标文件夹路径：");
+    folder = await uiPrompt("请输入导出目标文件夹路径：", "", "导出工程文件");
   }
   if (!folder) return;
   try {
@@ -2308,7 +2406,7 @@ function bindSidebarEvents() {
   $("btn-add-char").onclick = async (e) => {
     e.stopPropagation();
     if (!state.projectPath) return toast("请先打开工程", "err");
-    const name = prompt("请输入新角色名称：");
+    const name = await uiPrompt("请输入新角色名称：", "", "新增角色");
     if (!name || !name.trim()) return;
     try {
       await api("/api/project/character", {
@@ -2327,7 +2425,7 @@ function bindSidebarEvents() {
   $("btn-add-script").onclick = async (e) => {
     e.stopPropagation();
     if (!state.projectPath) return toast("请先打开工程", "err");
-    const sname = prompt("请输入新剧本名称：");
+    const sname = await uiPrompt("请输入新剧本名称：", "", "新建剧本");
     if (!sname || !sname.trim()) return;
     try {
       await api("/api/project/script/new", {
@@ -2380,8 +2478,8 @@ function bindSidebarEvents() {
       if (!parsed.ok) throw new Error(parsed.error || "解析失败");
       const rgl = parsed.rgl_text || "";
       if (asNewScript) {
-        const sname = prompt("请输入新剧本名称：", `导入剧本_${new Date().toTimeString().slice(0, 5).replace(":", "")}`);
-        if (!sname) return;
+        const sname = await uiPrompt("请输入新剧本名称：", `导入剧本_${new Date().toTimeString().slice(0, 5).replace(":", "")}`, "新建导入剧本");
+        if (!sname || !sname.trim()) return;
         await api("/api/project/script/new", { method: "POST", body: { project_path: state.projectPath, script_name: sname.trim(), rgl_text: rgl } });
         await loadProject(state.projectPath, true);
         openTab({ id: `script:${sname.trim()}`, kind: "script", title: `剧本-${sname.trim()}`, key: sname.trim() });
@@ -2511,7 +2609,7 @@ function bindMediaEvents() {
   $("btn-media-rename").onclick = async () => {
     const tab = getActiveTab();
     if (!tab || tab.kind !== "media" || !state.mediaSelectedKey) return;
-    const newName = prompt("重命名媒体对象：", state.mediaSelectedKey);
+    const newName = await uiPrompt("重命名媒体对象：", state.mediaSelectedKey, "重命名媒体");
     if (!newName || !newName.trim() || newName.trim() === state.mediaSelectedKey) return;
     try {
       await api("/api/project/media/rename", {
@@ -2538,7 +2636,7 @@ function bindMediaEvents() {
   $("btn-media-delete").onclick = async () => {
     const tab = getActiveTab();
     if (!tab || tab.kind !== "media" || !state.mediaSelectedKey) return;
-    if (!confirm(`确定删除媒体「${state.mediaSelectedKey}」？`)) return;
+    if (!(await uiConfirm(`确定删除媒体「${state.mediaSelectedKey}」？`, "确认删除", true))) return;
     try {
       await api("/api/project/media/delete", {
         method: "POST",
@@ -2564,7 +2662,7 @@ function bindCharEvents() {
   $("btn-char-add-sub").onclick = async () => {
     const tab = getActiveTab();
     if (!tab || tab.kind !== "char") return;
-    const sub = prompt("请输入新差分名称（如：惊恐 / 开心 / 严肃）：");
+    const sub = await uiPrompt("请输入新差分名称（如：惊恐 / 开心 / 严肃）：", "", "新增角色差分");
     if (!sub || !sub.trim()) return;
     const defSec = state.project.chartab[`${tab.key}.default`] || {};
     try {
@@ -2591,7 +2689,7 @@ function bindCharEvents() {
     const tab = getActiveTab();
     if (!tab || tab.kind !== "char" || !state.charSelectedSub) return;
     if (state.charSelectedSub === "default") return toast("不能删除 default 默认差分", "err");
-    if (!confirm(`确定删除差分「${tab.key}.${state.charSelectedSub}」？`)) return;
+    if (!(await uiConfirm(`确定删除差分「${tab.key}.${state.charSelectedSub}」？`, "确认删除差分", true))) return;
     await api("/api/project/character/delete", {
       method: "POST",
       body: { project_path: state.projectPath, name: tab.key, subtype: state.charSelectedSub },
@@ -2603,7 +2701,7 @@ function bindCharEvents() {
   $("btn-char-rename-all").onclick = async () => {
     const tab = getActiveTab();
     if (!tab || tab.kind !== "char") return;
-    const newName = prompt("重命名角色：", tab.key);
+    const newName = await uiPrompt("重命名角色：", tab.key, "重命名角色");
     if (!newName || !newName.trim() || newName.trim() === tab.key) return;
     await api("/api/project/character/rename", {
       method: "POST",
@@ -2617,7 +2715,7 @@ function bindCharEvents() {
   $("btn-char-delete-all").onclick = async () => {
     const tab = getActiveTab();
     if (!tab || tab.kind !== "char") return;
-    if (!confirm(`确定删除整个角色「${tab.key}」及其所有差分？`)) return;
+    if (!(await uiConfirm(`确定删除整个角色「${tab.key}」及其所有差分？`, "确认删除角色", true))) return;
     await api("/api/project/character/delete", {
       method: "POST",
       body: { project_path: state.projectPath, name: tab.key },
@@ -2916,14 +3014,88 @@ function bindVoiceDesignModal() {
   document.querySelectorAll(".modal-close").forEach((b) => {
     b.onclick = () => b.closest(".modal-backdrop").classList.add("hidden");
   });
+
+  // Switch tabs inside Voice Studio modal
+  document.querySelectorAll("[data-vd-tab]").forEach((btn) => {
+    btn.onclick = () => {
+      const target = btn.dataset.vdTab;
+      document.querySelectorAll("[data-vd-tab]").forEach((x) => x.classList.toggle("active", x === btn));
+      $("vd-pane-design").classList.toggle("hidden", target !== "design");
+      $("vd-pane-import").classList.toggle("hidden", target !== "import");
+    };
+  });
+
+  const VD_PRESETS = {
+    kp_mystery: ["female", "青年", "温润柔和", "偏慢沉稳", "悬疑低语", "KP, 悬疑, 女声", "kp_mystery", "悬疑女KP"],
+    detective_rough: ["male", "中年", "沙哑粗犷", "适中自然", "严肃冷峻", "侦探, 大叔, 男声", "detective_rough", "硬汉大叔侦探"],
+    investigator_genki: ["female", "少年少女", "清亮通透", "偏快活泼", "热情开朗", "调查员, 元气, 少女", "investigator_genki", "元气调查员"],
+    scholar_calm: ["male", "青年", "冷静干练", "适中自然", "严肃冷峻", "调查员, 理性, 青年", "scholar_calm", "冷静学霸"],
+    villain_gentleman: ["male", "中年", "低沉磁性", "偏慢沉稳", "戏谑吐槽", "反派, 绅士, 压迫感", "villain_gentleman", "优雅反派绅士"],
+    child_eerie: ["neutral", "儿童", "诡秘阴郁", "偏慢沉稳", "悬疑低语", "NPC, 恐怖, 孩童", "child_eerie", "阴森孩童"],
+    dice_ai: ["female", "青年", "机械电子感", "适中自然", "平静自然", "骰娘, 系统, AI", "dice_ai", "机械AI骰娘"],
+  };
+
+  const rebuildVdDesc = () => {
+    const gMap = { female: "女性", male: "男性", neutral: "中性" };
+    const gTxt = gMap[$("vd-gender").value] || "中性";
+    const age = $("vd-age").value;
+    const timbre = $("vd-timbre").value;
+    const pace = $("vd-pace").value;
+    const mood = $("vd-mood").value;
+    $("vd-desc").value = `${age}${gTxt}声音，音色${timbre}，语速${pace}，带着${mood}的语气底色，吐字清晰自然。`;
+  };
+
+  if (!$("vd-desc").value.trim()) rebuildVdDesc();
+
+  $("vd-preset").onchange = () => {
+    const p = VD_PRESETS[$("vd-preset").value];
+    if (!p) return;
+    const [gender, age, timbre, pace, mood, tags, defId, defName] = p;
+    $("vd-gender").value = gender;
+    $("vd-age").value = age;
+    $("vd-timbre").value = timbre;
+    $("vd-pace").value = pace;
+    $("vd-mood").value = mood;
+    $("vd-tags").value = tags;
+    if ($("vd-id").value === "custom_voice_01" || Object.values(VD_PRESETS).some((x) => x[6] === $("vd-id").value)) {
+      $("vd-id").value = defId;
+      $("vd-name").value = defName;
+    }
+    rebuildVdDesc();
+  };
+
+  for (const id of ["vd-gender", "vd-age", "vd-timbre", "vd-pace", "vd-mood"]) {
+    $(id).onchange = rebuildVdDesc;
+  }
+  $("btn-vd-rebuild").onclick = rebuildVdDesc;
   $("btn-vd-rand").onclick = () => { $("vd-seed").value = Math.floor(Math.random() * 999999); };
 
+  const syncSlider = (inputId, labelId) => {
+    const el = $(inputId);
+    const lbl = $(labelId);
+    const upd = () => { lbl.textContent = Number(el.value).toFixed(2); };
+    el.oninput = upd;
+    upd();
+  };
+  syncSlider("vd-temp", "vd-temp-val");
+  syncSlider("vd-topp", "vd-topp-val");
+  syncSlider("vd-rep", "vd-rep-val");
+
   const runDesign = async (saveToLib) => {
+    const vid = $("vd-id").value.trim() || "preview_voice";
+    if (saveToLib && !/^[A-Za-z0-9_-]{2,48}$/.test(vid)) {
+      return toast("音色 ID 只能包含英文字母、数字、下划线或连字符（2~48位）", "err");
+    }
+    const tags = $("vd-tags").value.split(/[,，、\s]+/).map((s) => s.trim()).filter(Boolean);
     const payload = {
-      voice_id: $("vd-id").value.trim() || "preview_voice",
-      name: $("vd-name").value.trim() || $("vd-id").value.trim(),
+      voice_id: vid,
+      name: $("vd-name").value.trim() || vid,
       description: $("vd-desc").value.trim(),
       sample_text: $("vd-text").value.trim(),
+      language: $("vd-lang").value || "Chinese",
+      default_engine: $("vd-engine").value || "qwen3",
+      gender: $("vd-gender").value || "neutral",
+      tags: tags.length ? tags : ["designed"],
       seed: parseInt($("vd-seed").value, 10) || 42,
       temperature: parseFloat($("vd-temp").value) || 0.9,
       top_p: parseFloat($("vd-topp").value) || 1.0,
@@ -2931,6 +3103,9 @@ function bindVoiceDesignModal() {
       save_to_library: saveToLib,
     };
     if (!payload.description || !payload.sample_text) return toast("请填写声音描述和参考台词", "err");
+    $("vd-status-line").textContent = saveToLib
+      ? "正在生成参考样本并保存到音色库（首次加载 VoiceDesign 约需 10-20 秒）..."
+      : "正在试听抽卡，请稍候...";
     toast(saveToLib ? "正在生成并保存到音色库..." : "正在试听抽卡...");
     try {
       const res = await fetch("/api/voices/design", {
@@ -2941,22 +3116,69 @@ function bindVoiceDesignModal() {
       if (!res.ok) throw new Error(await res.text());
       if (saveToLib) {
         const j = await res.json();
-        toast(`已保存新音色: ${j.voice_id || payload.voice_id}`, "ok");
+        $("vd-status-line").textContent = `已保存新音色「${payload.name}」(${vid})，默认引擎: ${payload.default_engine}`;
+        toast(`已保存新音色: ${j.voice_id || vid}`, "ok");
         const vres = await api("/api/voices");
         state.voices = vres.voices || [];
         renderVoiceSidebar();
+        checkTtsStatus();
       } else {
         const blob = await res.blob();
         $("vd-audio").src = URL.createObjectURL(blob);
         $("vd-audio-box").classList.remove("hidden");
         $("vd-audio").play();
+        $("vd-status-line").textContent = "试听抽卡完成！不满意可点「随机」换种子或调整维度参数后再试。";
       }
     } catch (e) {
+      $("vd-status-line").textContent = `失败: ${e.message}`;
       toast(`捏音色失败: ${e.message}`, "err", 5000);
     }
   };
   $("btn-vd-preview").onclick = () => runDesign(false);
   $("btn-vd-save").onclick = () => runDesign(true);
+
+  // Tab 2: Import local .wav / audio
+  $("btn-vi-pick").onclick = async () => {
+    const files = await pickLocalFiles("audio", false);
+    if (!files || !files.length) return;
+    $("vi-path").value = files[0];
+    if (!$("vi-id").value.trim()) {
+      const base = files[0].split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
+      const safeId = base.replace(/[^A-Za-z0-9_-]/g, "_").replace(/^_+|_+$/g, "");
+      if (safeId.length >= 2) $("vi-id").value = safeId.slice(0, 40);
+      if (!$("vi-name").value.trim()) $("vi-name").value = base;
+    }
+  };
+  $("btn-vi-save").onclick = async () => {
+    const wavPath = $("vi-path").value.trim();
+    const vid = $("vi-id").value.trim();
+    if (!wavPath) return toast("请选择本地参考音频文件", "err");
+    if (!/^[A-Za-z0-9_-]{2,48}$/.test(vid)) {
+      return toast("音色 ID 只能包含英文字母、数字、下划线或连字符（2~48位）", "err");
+    }
+    const tags = $("vi-tags").value.split(/[,，、\s]+/).map((s) => s.trim()).filter(Boolean);
+    try {
+      const res = await api("/api/voices/import", {
+        method: "POST",
+        body: {
+          voice_id: vid,
+          name: $("vi-name").value.trim() || vid,
+          wav_path: wavPath,
+          default_engine: $("vi-engine").value || "qwen3",
+          gender: $("vi-gender").value || "neutral",
+          tags: tags.length ? tags : ["imported"],
+          description: $("vi-desc").value.trim(),
+          ref_text: $("vi-reftext").value.trim(),
+        },
+      });
+      toast(`已导入本地音色: ${res.voice_id}`, "ok");
+      const vres = await api("/api/voices");
+      state.voices = vres.voices || [];
+      renderVoiceSidebar();
+    } catch (e) {
+      toast(`导入音色失败: ${e.message}`, "err", 5000);
+    }
+  };
 }
 
 function bindNewProjectModal() {
@@ -3073,24 +3295,45 @@ function renderTemplatesModal() {
 }
 
 // =========================================================================
-// TTS Status Bar & AI Copilot
+// TTS Status Bar, Model Manager Wizard & AI Copilot
 // =========================================================================
+
+let _mmPollTimer = null;
+let _ttsBootPollCount = 0;
 
 async function checkTtsStatus() {
   try {
     const res = await api("/api/tts/status");
     const online = !!(res && res.ok && res.server_online !== false);
+    const m = res.managed || {};
     $("tts-dot").className = `sb-dot ${online ? "online" : "offline"}`;
-    const eng = res.loaded_engine || "空闲";
-    const vram = res.vram_allocated_gb !== undefined ? ` ${res.vram_allocated_gb}GB` : "";
-    $("tts-status-text").textContent = online ? `TTS: ${eng}${vram}` : "TTS: 离线";
+    if (online) {
+      const eng = res.loaded_engine || (m.state === "loading_model" ? "载入模型中..." : "空闲");
+      const vram = res.vram_allocated_gb !== undefined ? ` ${res.vram_allocated_gb}GB` : "";
+      $("tts-status-text").textContent = `TTS: ${eng}${vram}`;
+      if (m.state === "loading_model" && _ttsBootPollCount < 40) {
+        _ttsBootPollCount++;
+        setTimeout(checkTtsStatus, 1500);
+      }
+    } else if (m.state === "starting" && _ttsBootPollCount < 25) {
+      _ttsBootPollCount++;
+      $("tts-status-text").textContent = "TTS: 启动中...";
+      setTimeout(checkTtsStatus, 1200);
+    } else if (m.state === "missing_venv") {
+      $("tts-status-text").textContent = "TTS: 缺运行环境";
+    } else {
+      $("tts-status-text").textContent = "TTS: 离线 (点击管理)";
+    }
   } catch (_) {
     $("tts-dot").className = "sb-dot offline";
     $("tts-status-text").textContent = "TTS: 离线";
   }
 }
 
-$("status-tts-btn").onclick = checkTtsStatus;
+$("status-tts-btn").onclick = () => {
+  checkTtsStatus();
+  openModelManagerModal(false);
+};
 $("btn-unload-vram").onclick = async () => {
   try {
     await api("/api/tts/unload", { method: "POST" });
@@ -3100,6 +3343,158 @@ $("btn-unload-vram").onclick = async () => {
     toast(`卸载失败: ${e.message}`, "err");
   }
 };
+
+function _fmtBytes(bytes) {
+  const b = Number(bytes) || 0;
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+  if (b < 1024 * 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function renderModelManagerState(data) {
+  if (!data) return;
+  const models = data.models || [];
+  const dl = data.download || {};
+  const managed = data.tts_managed || {};
+
+  $("mm-models-dir").value = data.models_dir || "";
+
+  const warnBox = $("mm-venv-warn");
+  if (managed.tts_python_found === false) {
+    warnBox.classList.remove("hidden");
+    warnBox.textContent = "提示：未检测到 `.venv_tts` 语音合成虚拟环境。你可以先在此下载模型权重，之后运行根目录 `setup_env.bat` 补齐推理环境即可使用本地 TTS。";
+  } else {
+    warnBox.classList.add("hidden");
+  }
+
+  // Only rebuild checklist if not currently actively downloading (keeps user checkboxes intact)
+  const listEl = $("mm-list");
+  if (!dl.active || !listEl.children.length) {
+    const prevChecked = new Set(
+      Array.from(listEl.querySelectorAll("input[type='checkbox']:checked")).map((c) => c.dataset.modelId)
+    );
+    listEl.innerHTML = "";
+    for (const m of models) {
+      const checked = prevChecked.size
+        ? prevChecked.has(m.id)
+        : (!m.installed && !!m.default_selected);
+      const card = document.createElement("label");
+      card.className = `mm-card ${m.installed ? "installed" : ""}`;
+      card.innerHTML = `
+        <input type="checkbox" data-model-id="${esc(m.id)}" ${checked ? "checked" : ""} ${dl.active ? "disabled" : ""} />
+        <div class="mm-card-body">
+          <div class="mm-card-top">
+            <span class="mm-card-name">${esc(m.name)}</span>
+            <div class="mm-card-meta">
+              <span>${esc(m.size_hint || "")}</span>
+              <span class="mm-badge ${m.installed ? "ok" : "miss"}">${m.installed ? "已就绪" : "未下载"}</span>
+            </div>
+          </div>
+          <div class="mm-card-desc">${esc(m.subtitle || "")}</div>
+          ${m.installed ? `<div class="mm-card-path">位置: ${esc(m.location || m.target_dir)}</div>` : ""}
+        </div>
+      `;
+      listEl.appendChild(card);
+    }
+  }
+
+  const progBox = $("mm-progress-box");
+  const showProg = !!(dl.active || dl.phase === "done" || dl.phase === "error" || dl.phase === "cancelled");
+  progBox.classList.toggle("hidden", !showProg);
+  if (showProg) {
+    const pct = Math.max(0, Math.min(100, Number(dl.percent) || 0));
+    $("mm-bar-fill").style.width = `${pct}%`;
+    $("mm-percent").textContent = `${pct.toFixed(1)}%`;
+    $("mm-msg").textContent = dl.message || dl.phase || "";
+    $("mm-file").textContent = dl.current_file ? `${dl.current_file} (${dl.file_idx || 0}/${dl.file_total || 0})` : "-";
+    $("mm-bytes").textContent = `${_fmtBytes(dl.downloaded_bytes)} / ${_fmtBytes(dl.total_bytes)}`;
+    $("mm-speed").textContent = dl.speed_bps ? `${_fmtBytes(dl.speed_bps)}/s` : "--";
+  }
+
+  $("btn-mm-start").disabled = !!dl.active;
+  $("mm-source").disabled = !!dl.active;
+  $("btn-mm-cancel").classList.toggle("hidden", !dl.active);
+  $("btn-mm-skip").textContent = dl.active ? "后台继续下载" : (data.any_installed ? "关闭" : "稍后再说（仅离线编辑）");
+}
+
+async function refreshModelManagerStatus() {
+  try {
+    const res = await api("/api/models/status");
+    renderModelManagerState(res);
+    if (res.download && res.download.active) {
+      if (!_mmPollTimer) {
+        _mmPollTimer = setInterval(refreshModelManagerStatus, 800);
+      }
+    } else if (_mmPollTimer) {
+      clearInterval(_mmPollTimer);
+      _mmPollTimer = null;
+      if (res.download && res.download.phase === "done") {
+        toast("本地 TTS 模型已下载完成，正在自动载入引擎...", "ok", 5000);
+        checkTtsStatus();
+        api("/api/voices").then((vr) => {
+          state.voices = vr.voices || [];
+          renderVoiceSidebar();
+        }).catch(() => {});
+      }
+    }
+    return res;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function openModelManagerModal(isFirstRun = false) {
+  $("mm-intro-banner").innerHTML = isFirstRun
+    ? `<strong>欢迎使用 TRPG-Replay Studio！</strong> 首次启动检测到本地尚未安装 TTS 模型权重。建议立即下载 <code>Qwen3-TTS Base + VoiceDesign</code>，完成后软件将<strong>自动启动并载入 TTS 模型</strong>，无需单独启动任何后台窗口。`
+    : `检测本地 <code>models/</code> 目录的离线语音合成权重。支持断点续传；下载完成后，软件将<strong>自动启动并载入本地 TTS 服务</strong>。`;
+  $("modal-model-manager").classList.remove("hidden");
+  await refreshModelManagerStatus();
+}
+
+async function checkModelsOnStartup() {
+  try {
+    const res = await api("/api/models/status");
+    if (res && !res.any_installed && !sessionStorage.getItem("trpg_skip_model_wizard")) {
+      openModelManagerModal(true);
+    } else if (res && res.download && res.download.active) {
+      openModelManagerModal(false);
+    }
+  } catch (_) {}
+}
+
+function bindModelManagerModal() {
+  $("btn-mm-skip").onclick = () => {
+    sessionStorage.setItem("trpg_skip_model_wizard", "1");
+    $("modal-model-manager").classList.add("hidden");
+  };
+  $("btn-mm-start").onclick = async () => {
+    const selected = Array.from(
+      $("mm-list").querySelectorAll("input[type='checkbox']:checked")
+    ).map((c) => c.dataset.modelId);
+    if (!selected.length) return toast("请至少勾选一个需要下载的模型", "err");
+    try {
+      const res = await api("/api/models/download", {
+        method: "POST",
+        body: { models: selected, source: $("mm-source").value || "modelscope" },
+      });
+      if (!res.ok) throw new Error(res.error || "启动下载失败");
+      toast("已开始后台下载，请查看进度条", "ok");
+      await refreshModelManagerStatus();
+    } catch (e) {
+      toast(`下载启动失败: ${e.message}`, "err");
+    }
+  };
+  $("btn-mm-cancel").onclick = async () => {
+    try {
+      await api("/api/models/cancel", { method: "POST" });
+      await refreshModelManagerStatus();
+      toast("已取消下载", "info");
+    } catch (e) {
+      toast(`取消失败: ${e.message}`, "err");
+    }
+  };
+}
 
 function updateAgentHint() {
   const a = state.agentConfig || {};

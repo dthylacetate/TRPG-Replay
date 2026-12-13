@@ -271,6 +271,19 @@ def unload_models() -> Dict[str, Any]:
     return {"ok": True, "status": engine_mgr.get_status()}
 
 
+@app.post("/warmup")
+def warmup_engine(engine: Optional[str] = None) -> Dict[str, Any]:
+    eng = (engine or DEFAULT_ENGINE or "qwen3").lower().strip()
+    if eng not in ("indextts2", "qwen3", "qwen3_design"):
+        eng = "qwen3"
+    with engine_mgr.lock:
+        try:
+            engine_mgr.get_engine(eng)
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"[{eng}] warmup failed: {exc}")
+    return {"ok": True, "active_engine": engine_mgr.active_engine, "status": engine_mgr.get_status()}
+
+
 if __name__ == "__main__":
     import uvicorn
 

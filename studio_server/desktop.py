@@ -219,8 +219,13 @@ def main() -> None:
     )
     api.bind(window)
 
+    ico_path = REPO_ROOT / "studio_web" / "app_icon.ico"
+    start_kwargs = {"debug": False}
+    if ico_path.is_file():
+        start_kwargs["icon"] = str(ico_path)
+
     try:
-        webview.start(debug=False)
+        webview.start(**start_kwargs)
     finally:
         render_client.stop()
         tts_manager.stop()

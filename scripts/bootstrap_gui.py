@@ -168,6 +168,12 @@ class BootstrapWindow:
         self.root = tk.Tk()
         self.root.title("TRPG-Replay Studio — 初始化环境与模型下载向导")
         self.root.configure(bg=C_BG)
+        try:
+            ico_path = REPO_ROOT / "studio_web" / "app_icon.ico"
+            if ico_path.is_file():
+                self.root.iconbitmap(str(ico_path))
+        except Exception:
+            pass
 
         w, h = 760, 580
         sw = self.root.winfo_screenwidth()

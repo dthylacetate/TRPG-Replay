@@ -159,13 +159,27 @@ def build_release(version: str = DEFAULT_VERSION) -> Path:
     models_dir.mkdir(parents=True, exist_ok=True)
     (models_dir / "README.txt").write_text(MODELS_README, encoding="utf-8")
 
-    # 4. Native EXE Launcher & release notes
+    # 4. Native EXE Launcher (with embedded cute anime icon) & release notes
     launcher_exe = (
         REPO_ROOT / "rust_launcher" / "target" / "x86_64-pc-windows-gnu" / "release" / "trpg_replay_studio.exe"
     )
     if not launcher_exe.is_file():
         raise RuntimeError(f"Native launcher exe not built at {launcher_exe}. Run cargo build --release first.")
-    shutil.copy2(launcher_exe, stage_dir / "TRPG-Replay Studio.exe")
+    dest_exe = stage_dir / "TRPG-Replay Studio.exe"
+    shutil.copy2(launcher_exe, dest_exe)
+    ico_path = REPO_ROOT / "studio_web" / "app_icon.ico"
+    if ico_path.is_file():
+        import sys
+
+        if str(REPO_ROOT / "scripts") not in sys.path:
+            sys.path.insert(0, str(REPO_ROOT / "scripts"))
+        from embed_exe_icon import count_exe_icons, embed_exe_icon
+
+        embed_exe_icon(dest_exe, ico_path)
+        n_ico = count_exe_icons(dest_exe)
+        print(f"[build_release] Embedded app icon into {dest_exe.name} (ExtractIconExW={n_ico})")
+        if n_ico < 1:
+            raise RuntimeError("Icon embedding succeeded call but ExtractIconExW reported 0 icons!")
     (stage_dir / "RELEASE_NOTES.md").write_text(RELEASE_NOTES_MD, encoding="utf-8")
 
     # 5. Safety verification: guarantee zero TTS model weight files leaked in

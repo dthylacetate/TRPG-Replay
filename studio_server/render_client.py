@@ -39,6 +39,8 @@ class RenderWorkerClient:
         env["SDL_AUDIODRIVER"] = "dummy"
         env["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
         env["PYTHONUNBUFFERED"] = "1"
+        env["PYTHONUTF8"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         proc = subprocess.Popen(
             [sys.executable, str(WORKER_SCRIPT)],
@@ -108,7 +110,7 @@ class RenderWorkerClient:
             assert proc is not None and proc.stdin is not None and q is not None
 
             try:
-                proc.stdin.write(json.dumps(payload, ensure_ascii=False) + "\n")
+                proc.stdin.write(json.dumps(payload, ensure_ascii=True) + "\n")
                 proc.stdin.flush()
             except Exception as exc:
                 self._kill_locked()

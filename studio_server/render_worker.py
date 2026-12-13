@@ -23,6 +23,12 @@ os.environ["SDL_AUDIODRIVER"] = "dummy"
 os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
 
 # Redirect stdout -> stderr before importing pygame / replay_app so stdout stays pure JSON.
+for _stream in (sys.stdin, sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 _REAL_STDOUT = sys.stdout
 sys.stdout = sys.stderr
 
@@ -300,7 +306,7 @@ def main() -> None:
                 "error": str(exc),
                 "traceback": traceback.format_exc(),
             }
-        _REAL_STDOUT.write(json.dumps(resp, ensure_ascii=False) + "\n")
+        _REAL_STDOUT.write(json.dumps(resp, ensure_ascii=True) + "\n")
         _REAL_STDOUT.flush()
 
 

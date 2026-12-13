@@ -25,7 +25,7 @@ import shutil
 import zipfile
 from pathlib import Path
 
-DEFAULT_VERSION = "v0.1.3-alpha"
+DEFAULT_VERSION = "v0.1.4-alpha"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 FORBIDDEN_WEIGHT_EXTS = {".pth", ".safetensors", ".bin", ".pt", ".ckpt", ".onnx"}
@@ -44,13 +44,13 @@ Alpha 便携包默认不包含数 GB 级别的本地 TTS 模型权重。
 - IndexTTS-2/                      (IndexTTS-2 强演技情绪解耦)
 """
 
-RELEASE_NOTES_MD = """# TRPG-Replay Studio v0.1.3-alpha Release Notes
+RELEASE_NOTES_MD = """# TRPG-Replay Studio v0.1.4-alpha Release Notes
 
-## Highlights
-- **Native Windows Launcher (`TRPG-Replay Studio.exe`)**: Double-click with zero console flash. Automatically launches the mandatory first-run setup & downloader window whenever any runtime dependency or TTS model weight is missing, then launches the Studio IDE once complete.
-- **Soft-Light Independent Bootstrap Window**: Automatically installs `.venv_app` + `.venv_tts` (both `Qwen3-TTS` and `IndexTTS-2` runtimes) and downloads all 4 offline model sets (`Qwen3-TTS Base`, `Qwen3-TTS VoiceDesign`, `IndexTTS-2`, and `IndexTTS-2` auxiliary `w2v-bert-2.0`/`MaskGCT`/`CAMPPlus`/`BigVGAN` models directly via ModelScope + HF-Mirror with zero runtime 404s).
-- **On-Demand Dynamic TTS Loading**: Starts with 0 MB VRAM occupied and dynamically loads / swaps `qwen3`, `qwen3_design`, or `indextts2` on demand when synthesizing scripts or designing voices.
-- **Python + Rust Hybrid Engine (`trpg_core 0.1.0`) & Tri-Theme IDE**: ~13ms million-character RGL parsing, 60fps virtual-scroll editor, isolated headless `pygame` render worker, and full 回声工坊 `.rgpj` parity.
+## Highlights (v0.1.4-alpha)
+- **Built-in Skill Pack Integration (`rplgen-studio` + `rplgen-polish`)**: Embedded the official 回声工坊 skill rules into `skills/`, Agent Director system prompt, and interactive manual, plus a new `check_script_polish` MCP tool & static structural checker.
+- **New Built-in Sample Project《坏消息 · 暴风雨前夜》**: CoC 7e opening scenario (~100 dialogue lines) in dual-script mode (`01_暴风雨前夜_直接预览` for zero-setup instant preview & `02_暴风雨前夜_待配音版` with `{*}` ready for local TTS + inline `#情绪`), complete with custom 1080p coastal manor backgrounds, transparent character sprites, urgent letter prop, and synthesized BGM/SE audio.
+- **Voice Binding, Character Editing & Pipeline Fixes**: Fixed character `voice_id` (`v.id`) persistence, auto-saved character tab edits without manual Save clicks, prevented custom voice creation from overwriting presets, fixed Windows CP936/GBK pipe encoding for Chinese paths in `render_worker`, and kept the bundled tutorial project clean.
+- **Native Windows Launcher (`TRPG-Replay Studio.exe`) & Hybrid Engine**: Zero-console single-click launcher with soft-light bootstrap wizard, on-demand dynamic TTS VRAM loading (`Qwen3-TTS` + `IndexTTS-2`), Python + Rust (`trpg_core 0.1.0`) parsing, and isolated `pygame` preview/export.
 """
 
 

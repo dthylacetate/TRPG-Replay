@@ -49,7 +49,7 @@ TRPG-Replay/
 ├── trpg_mcp/             # 17 个标准 MCP 工具与跑团记录解析器
 ├── voices/               # 预设本地角色音色库与全局情绪配置 (_emotions_global)
 ├── templates/            # 本地离线预设 .rgint 演出模板库
-├── sample_project/       # 示例工程（阿卡姆雨夜 / 拾遗书店等）
+├── sample_project/       # 示例工程（坏消息 · 暴风雨前夜 / 阿卡姆雨夜 / 拾遗书店等）
 ├── tutorial_project/     # 全功能操作手册示范工程（雾港钟楼·午夜电车）
 ├── models/               # 本地 TTS 模型权重目录（不入 git，首发向导可自动下载）
 └── scripts/              # 模型下载器、Release 打包脚本、默认音色生成脚本
@@ -61,7 +61,7 @@ TRPG-Replay/
 
 ### 方式一：使用 Alpha Release 便携包（推荐）
 
-1. 在 Releases 页面下载 `TRPG-Replay-Studio-v0.1.3-alpha-win64.zip` 并解压到全英文/无特殊权限路径。
+1. 在 Releases 页面下载 `TRPG-Replay-Studio-v0.1.4-alpha-win64.zip` 并解压到全英文/无特殊权限路径。
 2. 直接双击 **`TRPG-Replay Studio.exe`**（需要本机已安装 Windows Python 3.10–3.13 且勾选 `tcl/tk`）：
    - 首次启动会自动弹出**独立柔和白浅色初始化与下载窗口**，强制且一次性自动配置完成 `.venv_app`（含预编译 Rust 内核）、双引擎 `.venv_tts`（`Qwen3-TTS` + `IndexTTS-2`），以及全套 4 组本地离线权重（`Qwen3 Base`、`Qwen3 VoiceDesign`、`IndexTTS-2 主模型`、`IndexTTS-2 辅助模型`）并展示实时进度条与完整日志；
    - 初始化与下载全部完成后，自动启动主程序桌面端（之后每次双击 `TRPG-Replay Studio.exe` 秒开直接进入主界面，本地 TTS 采用按需动态单槽加载，启动不占显存）。

@@ -34,3 +34,9 @@ Thumbs.db
 
 # Local studio agent API key config
 studio_server/agent_config.json
+studio_server/ui_prefs.json
+
+# Rust build artifacts
+rust_core/target/
+rust_core/**/*.pyd
+*.pdb

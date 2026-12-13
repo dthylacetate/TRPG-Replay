@@ -3,9 +3,19 @@
  * + Storyboard, 1080p Frame Preview, Local TTS, SealDice Log Parser, AI Copilot
  */
 
+const THEME_LABELS = {
+  light: "亮色工坊",
+  "dark-hc": "VS Code 高对比",
+  "dark-modern": "VS Code 深灰",
+};
+const THEME_ORDER = ["light", "dark-hc", "dark-modern"];
+
 const state = {
   schema: null,
   preferences: {},
+  uiTheme: localStorage.getItem("trpg_ui_theme") || "light",
+  engineInfo: { engine: "Python", version: "0.1.0", rust_available: false },
+  rglEditor: null,
   projects: [],
   projectPath: null,
   project: null,
@@ -14,10 +24,16 @@ const state = {
   // Multi-tab workbench
   tabs: [],          // [{ id, kind: 'script'|'media'|'char'|'settings', title, key, subkey? }]
   activeTabId: null,
-  // Script state
+  // Script & Rust telemetry state
   scriptMode: "storyboard", // 'storyboard' | 'code'
   selectedLines: new Set(),
   lastPreviewLine: null,
+  lastAnalysis: null,
+  sbFilter: "all",
+  sbQuery: "",
+  sbOffset: 0,
+  sbLimit: 200,
+  charSearchQuery: "",
   // Media editor state
   mediaSelectedKey: null,
   // Char editor state
@@ -94,7 +110,28 @@ function playAudioUrl(url) {
 // Boot & Initialization
 // =========================================================================
 
+async function applyTheme(themeName, persist = false) {
+  const valid = THEME_ORDER.includes(themeName) ? themeName : "light";
+  state.uiTheme = valid;
+  document.documentElement.setAttribute("data-theme", valid);
+  localStorage.setItem("trpg_ui_theme", valid);
+  const pill = $("status-theme-pill");
+  if (pill) pill.textContent = THEME_LABELS[valid] || valid;
+  document.querySelectorAll(".tp-item[data-set-theme]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.setTheme === valid);
+  });
+  const pop = $("theme-popover");
+  if (pop) pop.classList.add("hidden");
+  if (persist) {
+    try {
+      await api("/api/preferences", { method: "POST", body: { values: { ui_theme: valid } } });
+    } catch (_) {}
+  }
+}
+
 async function boot() {
+  applyTheme(state.uiTheme, false);
+  initRglEditor();
   bindMenus();
   bindGlobalShortcuts();
   bindLayoutToggles();
@@ -110,16 +147,24 @@ async function boot() {
   bindCopilotEvents();
 
   try {
-    const [schemaRes, prefRes, voicesRes, projRes, agentRes, manualRes] = await Promise.all([
+    const [schemaRes, prefRes, voicesRes, projRes, agentRes, manualRes, engRes] = await Promise.all([
       api("/api/schema"),
       api("/api/preferences"),
       api("/api/voices"),
       api("/api/projects"),
       api("/api/agent/config"),
       api("/api/manual"),
+      api("/api/engine/info").catch(() => ({ engine: "Python", version: "fallback", rust_available: false })),
     ]);
     state.schema = schemaRes;
     state.preferences = prefRes.values || {};
+    state.engineInfo = engRes || state.engineInfo;
+    if (prefRes.ui_theme || state.preferences.ui_theme) {
+      applyTheme(prefRes.ui_theme || state.preferences.ui_theme, false);
+    }
+    if ($("status-rust-pill")) {
+      $("status-rust-pill").textContent = `${state.engineInfo.engine || "Python"} ${state.engineInfo.version || "0.1.0"}`;
+    }
     state.voices = voicesRes.voices || [];
     state.projects = projRes.projects || [];
     state.agentConfig = agentRes.config || {};
@@ -208,6 +253,15 @@ function renderExplorerTrees() {
   const mediadef = state.project.mediadef || {};
   const chartab = state.project.chartab || {};
   const scripts = state.project.scripts || {};
+  const cfg = state.project.config || {};
+
+  if ($("explorer-proj-name")) {
+    $("explorer-proj-name").textContent = cfg.Name || "当前工程";
+  }
+  if ($("explorer-proj-sub")) {
+    const fname = (state.projectPath || "").split(/[/\\]/).pop() || "未保存";
+    $("explorer-proj-sub").textContent = `${fname} · ${cfg.Width || 1920}×${cfg.Height || 1080}`;
+  }
 
   // 1) MediaDef 6 categories
   const mList = $("tree-mediadef-list");
@@ -232,7 +286,7 @@ function renderExplorerTrees() {
   }
   $("count-mediadef").textContent = totalMedia;
 
-  // 2) CharTable grouped by character Name
+  // 2) CharTable grouped by character Name (with search filter)
   const cList = $("tree-chartab-list");
   cList.innerHTML = "";
   const charGroups = {};
@@ -241,18 +295,20 @@ function renderExplorerTrees() {
     if (!charGroups[cname]) charGroups[cname] = [];
     charGroups[cname].push(v.Subtype || k.split(".")[1] || "default");
   }
-  const charNames = Object.keys(charGroups);
-  $("count-chartab").textContent = charNames.length;
+  const allCharNames = Object.keys(charGroups);
+  const cq = (state.charSearchQuery || "").trim().toLowerCase();
+  const charNames = cq ? allCharNames.filter((n) => n.toLowerCase().includes(cq)) : allCharNames;
+  $("count-chartab").textContent = allCharNames.length;
   for (const cname of charNames) {
     const row = document.createElement("div");
     const tabId = `char:${cname}`;
     row.className = `tree-row ${state.activeTabId === tabId ? "active" : ""}`;
     row.innerHTML = `
       <div class="tree-row-left">
-        <span class="dot-cat" style="background:#4ec9b0"></span>
+        <span class="dot-cat" style="background:#10b981"></span>
         <span class="tree-row-name">${esc(cname)}</span>
       </div>
-      <span class="tree-badge">${charGroups[cname].length} 差分</span>
+      <span class="tree-badge">${charGroups[cname].length}</span>
     `;
     row.onclick = () => openTab({ id: tabId, kind: "char", title: `角色-${cname}`, key: cname });
     cList.appendChild(row);
@@ -266,14 +322,14 @@ function renderExplorerTrees() {
   for (const sname of sNames) {
     const row = document.createElement("div");
     const tabId = `script:${sname}`;
-    const rowCount = (scripts[sname].rows || []).length;
+    const lineCount = (scripts[sname].analysis && scripts[sname].analysis.line_count) || (scripts[sname].rows || []).length;
     row.className = `tree-row ${state.activeTabId === tabId ? "active" : ""}`;
     row.innerHTML = `
       <div class="tree-row-left">
-        <span class="dot-cat" style="background:#569cd6"></span>
+        <span class="dot-cat" style="background:#3b82f6"></span>
         <span class="tree-row-name">${esc(sname)}</span>
       </div>
-      <span class="tree-badge">${rowCount} 行</span>
+      <span class="tree-badge">${lineCount}</span>
     `;
     row.onclick = () => openTab({ id: tabId, kind: "script", title: `剧本-${sname}`, key: sname });
     sList.appendChild(row);
@@ -352,6 +408,105 @@ function renderTabs() {
   }
 }
 
+function fmtDurationMMSS(sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  const mins = Math.floor(s / 60);
+  const rem = (s - mins * 60).toFixed(1).padStart(4, "0");
+  return `${String(mins).padStart(2, "0")}:${rem}`;
+}
+
+function updateCompileTelemetry(analysis) {
+  state.lastAnalysis = analysis || null;
+  const pill = $("compile-pill");
+  const txt = $("compile-time-txt");
+  const badge = $("compile-diag-badge");
+  const rustPill = $("status-rust-pill");
+  const statsEl = $("status-stats");
+  const mediaCnt = Object.keys((state.project && state.project.mediadef) || {}).length;
+
+  if (!analysis) {
+    if (txt) txt.textContent = "编译 --";
+    if (badge) badge.classList.add("hidden");
+    if (pill) pill.className = "compile-pill ok";
+    return;
+  }
+
+  if (txt) txt.textContent = `编译 ${analysis.compile_ms ?? 0}ms`;
+  const errs = analysis.error_count || 0;
+  const warns = analysis.warning_count || 0;
+  if (pill) {
+    pill.className = `compile-pill ${errs > 0 ? "has-err" : warns > 0 ? "has-warn" : "ok"}`;
+  }
+  if (badge) {
+    const total = errs + warns;
+    if (total > 0) {
+      badge.textContent = String(total);
+      badge.classList.remove("hidden");
+    } else {
+      badge.classList.add("hidden");
+    }
+  }
+  if (rustPill) {
+    rustPill.textContent = `${analysis.engine || "Rust"} ${analysis.version || "0.1.0"} · ${analysis.compile_ms ?? 0}ms`;
+  }
+  if (statsEl) {
+    const sp = statsEl.querySelector("span:last-child");
+    if (sp) {
+      sp.textContent = `就绪 · ${analysis.line_count || 0} 行 · ${analysis.dialog_count || 0} 句 · ${fmtDurationMMSS(analysis.estimated_duration_sec)} · ${mediaCnt} 资产`;
+    }
+  }
+  if (state.rglEditor) {
+    state.rglEditor.setDiagnostics(analysis.diagnostics || []);
+  }
+  const metaEl = $("script-meta-label");
+  if (metaEl) {
+    const sname = getCurrentScriptName();
+    metaEl.textContent = `${sname || ""} · ${analysis.line_count || 0} 行 · ${analysis.dialog_count || 0} 对话 · ${analysis.pending_tts_count || 0} 待合成 · 预计 ${fmtDurationMMSS(analysis.estimated_duration_sec)}`;
+  }
+}
+
+let _analyzeTimer = null;
+function scheduleLiveAnalyze(rglText) {
+  clearTimeout(_analyzeTimer);
+  _analyzeTimer = setTimeout(async () => {
+    try {
+      const res = await api("/api/rgl/analyze", {
+        method: "POST",
+        body: { rgl_text: rglText, project_path: state.projectPath },
+      });
+      updateCompileTelemetry(res);
+    } catch (_) {}
+  }, 180);
+}
+
+function initRglEditor() {
+  const mount = $("rgl-editor-mount");
+  if (!mount || !window.RglVirtualEditor) return;
+  state.rglEditor = new window.RglVirtualEditor(mount, {
+    onChange: (val) => {
+      scheduleLiveAnalyze(val);
+    },
+    onSearch: async (query, isRegex, caseSensitive) => {
+      return await api("/api/rgl/search", {
+        method: "POST",
+        body: {
+          rgl_text: state.rglEditor ? state.rglEditor.getValue() : "",
+          query,
+          is_regex: isRegex,
+          case_sensitive: caseSensitive,
+          limit: 500,
+        },
+      });
+    },
+  });
+}
+
+function syncTopModeButtons(activeMode) {
+  document.querySelectorAll(".top-mode-btn[data-top-mode]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.topMode === activeMode);
+  });
+}
+
 function renderActiveView() {
   document.querySelectorAll(".ed-view").forEach((v) => v.classList.remove("active"));
   const tab = getActiveTab();
@@ -361,6 +516,7 @@ function renderActiveView() {
   }
   if (tab.kind === "script") {
     $("view-script").classList.add("active");
+    syncTopModeButtons(state.scriptMode);
     renderScriptView(tab.key);
   } else if (tab.kind === "media") {
     $("view-media").classList.add("active");
@@ -373,6 +529,7 @@ function renderActiveView() {
     renderSettingsView();
   } else if (tab.kind === "manual") {
     $("view-manual").classList.add("active");
+    syncTopModeButtons("manual");
     renderManualView();
   }
 }
@@ -388,21 +545,11 @@ function getCurrentScriptName() {
   return names[0] || null;
 }
 
-function renderScriptView(scriptName) {
-  if (!state.project || !state.project.scripts[scriptName]) return;
-  const s = state.project.scripts[scriptName];
-  const rows = s.rows || [];
-  const dialogCount = rows.filter((r) => r.type === "dialog").length;
-  const pendingCount = rows.filter((r) => r.pending_tts).length;
-  $("script-meta-label").textContent = `${scriptName} · ${rows.length} 行 · ${dialogCount} 对话 · ${pendingCount} 待合成`;
-
-  // Sync code editor
-  $("rgl-editor").value = s.rgl_text || "";
-  updateCodeGutter();
-
-  // Render storyboard
+function renderStoryboardRows(scriptName, rows, totalFiltered) {
   const list = $("storyboard-list");
   list.innerHTML = "";
+  const frag = document.createDocumentFragment();
+
   for (const r of rows) {
     const div = document.createElement("div");
     const isSel = state.selectedLines.has(r.index);
@@ -410,6 +557,7 @@ function renderScriptView(scriptName) {
     if (isSel) rowCls += " selected";
     if (r.type === "comment" || r.type === "blank") rowCls += " comment";
     else if (r.type !== "dialog") rowCls += " cmd";
+    if (r.has_error) rowCls += " has-err";
     div.className = rowCls;
 
     let spk = "";
@@ -446,6 +594,7 @@ function renderScriptView(scriptName) {
       txt = `${r.time || 0} 帧`;
     } else {
       spk = `<${r.type}>`;
+      txt = r.target ? `${r.target}${r.content ? ": " + r.content : ""}` : (r.content || "");
     }
 
     div.innerHTML = `
@@ -453,7 +602,7 @@ function renderScriptView(scriptName) {
       <span class="c-ln">${r.index}</span>
       <span class="c-spk" title="${esc(spk)}">${esc(spk)}</span>
       <span class="c-emo">${esc(emo)}</span>
-      <span class="c-txt" title="${esc(txt)}">${esc(txt)}</span>
+      <span class="c-txt" title="${esc(r.error_msg || txt)}">${esc(txt)}</span>
       <span class="c-aud">${audHtml}</span>
       <span class="c-act">${actHtml}</span>
     `;
@@ -490,29 +639,88 @@ function renderScriptView(scriptName) {
     };
 
     div.onclick = () => renderPreviewFrame(scriptName, r.index);
-    list.appendChild(div);
+    frag.appendChild(div);
+  }
+  list.appendChild(frag);
+
+  const pageCount = Math.max(1, Math.ceil((totalFiltered || rows.length) / state.sbLimit));
+  const curPage = Math.floor(state.sbOffset / state.sbLimit) + 1;
+  if ($("sb-page-info")) {
+    $("sb-page-info").textContent = `${curPage}/${pageCount} (${totalFiltered || rows.length})`;
   }
   updateChatContextBar();
 }
 
-function updateCodeGutter() {
-  const ed = $("rgl-editor");
-  const lines = (ed.value || "").split("\n").length;
-  let s = "";
-  for (let i = 1; i <= lines; i++) s += i + "\n";
-  $("code-gutter").textContent = s;
+async function fetchAndRenderStoryboardSlice(scriptName) {
+  if (!state.project || !state.project.scripts[scriptName]) return;
+  const s = state.project.scripts[scriptName];
+  const rglText = state.rglEditor ? state.rglEditor.getValue() : (s.rgl_text || "");
+  const fps = (state.project.config && state.project.config.frame_rate) || 30;
+  try {
+    const res = await api("/api/rgl/storyboard_slice", {
+      method: "POST",
+      body: {
+        rgl_text: rglText,
+        offset: state.sbOffset,
+        limit: state.sbLimit,
+        query: state.sbQuery,
+        filter_mode: state.sbFilter,
+        fps,
+      },
+    });
+    state.sbTotalFiltered = res.filtered_count || 0;
+    renderStoryboardRows(scriptName, res.rows || [], state.sbTotalFiltered);
+  } catch (e) {
+    renderStoryboardRows(scriptName, s.rows || [], (s.rows || []).length);
+  }
+}
+
+function renderScriptView(scriptName) {
+  if (!state.project || !state.project.scripts[scriptName]) return;
+  const s = state.project.scripts[scriptName];
+  const rows = s.rows || [];
+
+  // Sync virtual-scroll RGL editor
+  if (state.rglEditor) {
+    const knownChars = Array.from(new Set(Object.keys(state.project.chartab || {}).map((k) => k.split(".")[0])));
+    const knownMedias = Object.keys(state.project.mediadef || {});
+    state.rglEditor.setCompletions(knownChars, knownMedias);
+    if (state.rglEditor.getValue() !== (s.rgl_text || "")) {
+      state.rglEditor.setValue(s.rgl_text || "", true);
+    }
+  }
+
+  if (s.analysis) {
+    updateCompileTelemetry(s.analysis);
+  } else {
+    scheduleLiveAnalyze(s.rgl_text || "");
+  }
+
+  // Use Rust paginated storyboard slice when filtered, searched, or large script
+  if (s.rows_truncated || state.sbFilter !== "all" || state.sbQuery.trim() || rows.length > state.sbLimit) {
+    fetchAndRenderStoryboardSlice(scriptName);
+  } else {
+    state.sbOffset = 0;
+    state.sbTotalFiltered = rows.length;
+    renderStoryboardRows(scriptName, rows, rows.length);
+  }
 }
 
 async function saveCurrentScript() {
   const tab = getActiveTab();
   if (!tab || tab.kind !== "script") return;
   try {
-    const rglText = $("rgl-editor").value;
+    const rglText = state.rglEditor ? state.rglEditor.getValue() : "";
     const res = await api("/api/project/script", {
       method: "POST",
       body: { project_path: state.projectPath, script_name: tab.key, rgl_text: rglText },
     });
-    state.project.scripts[tab.key] = { rgl_text: rglText, rows: res.rows || [] };
+    state.project.scripts[tab.key] = {
+      rgl_text: rglText,
+      rows: res.rows || [],
+      rows_truncated: !!res.rows_truncated,
+      analysis: res.analysis || null,
+    };
     renderScriptView(tab.key);
     renderExplorerTrees();
     toast(`已保存剧本「${tab.key}」`, "ok");
@@ -1534,6 +1742,13 @@ function renderSettingsView() {
     `;
   } else if (state.settingsCat === "edit") {
     body.innerHTML = `
+      <div class="setting-item"><label class="s-title">工作台配色方案 (UI Theme)</label><div class="s-desc">支持参考图清爽亮色、本机 VS Code 高对比度纯黑 (Default High Contrast) 与经典深灰</div>
+        <select id="sp-ui-theme">
+          <option value="light" ${state.uiTheme === "light" ? "selected" : ""}>亮色工坊 (Light)</option>
+          <option value="dark-hc" ${state.uiTheme === "dark-hc" ? "selected" : ""}>VS Code 高对比度 (Default High Contrast 纯黑)</option>
+          <option value="dark-modern" ${state.uiTheme === "dark-modern" ? "selected" : ""}>VS Code Dark Modern (深灰)</option>
+        </select>
+      </div>
       <div class="setting-item"><label class="s-title">界面语言 (System.lang)</label>
         <select id="sp-lang"><option value="zh" ${p["System.lang"] !== "en" ? "selected" : ""}>简体中文 (zh)</option><option value="en" ${p["System.lang"] === "en" ? "selected" : ""}>English (en)</option></select>
       </div>
@@ -1610,6 +1825,9 @@ async function saveCurrentSettings() {
         vals["BIA.heart_shape"] = $("sp-heart-shape").value.trim();
         vals["BIA.heart_distance"] = parseFloat($("sp-heart-dist").value);
       } else if (state.settingsCat === "edit") {
+        const chosenTheme = $("sp-ui-theme") ? $("sp-ui-theme").value : state.uiTheme;
+        applyTheme(chosenTheme, false);
+        vals["ui_theme"] = chosenTheme;
         vals["System.lang"] = $("sp-lang").value;
         vals["System.editer_fontsize"] = parseInt($("sp-ed-fs").value, 10);
         vals["Edit.import_mode"] = $("sp-imp-mode").value;
@@ -1755,11 +1973,16 @@ function dispatchAction(act) {
     case "toggle-bottom": toggleBottomPanel(); break;
     case "open-console": switchBottomTab("console", true); break;
     case "toggle-copilot": toggleCopilot(); break;
+    case "theme-light": applyTheme("light", true); break;
+    case "theme-dark-hc": applyTheme("dark-hc", true); break;
+    case "theme-dark-modern": applyTheme("dark-modern", true); break;
   }
 }
 
 function closeAllMenus() {
   document.querySelectorAll(".menu-item.open").forEach((m) => m.classList.remove("open"));
+  const pop = $("theme-popover");
+  if (pop) pop.classList.add("hidden");
 }
 
 function bindMenus() {
@@ -1773,7 +1996,10 @@ function bindMenus() {
   });
   document.addEventListener("click", closeAllMenus);
   document.querySelectorAll("[data-action]").forEach((btn) => {
-    btn.onclick = () => dispatchAction(btn.dataset.action);
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      dispatchAction(btn.dataset.action);
+    };
   });
 
   $("project-select").onchange = (e) => loadProject(e.target.value);
@@ -1781,8 +2007,45 @@ function bindMenus() {
   $("btn-tb-template").onclick = () => openTemplatesModal();
   $("btn-tb-synth").onclick = () => synthesizeCurrentScript();
   $("btn-tb-play").onclick = () => playCurrentScriptPreview();
-  $("btn-tb-prxml").onclick = () => exportCurrentPrXml();
-  $("btn-tb-export").onclick = () => exportCurrentMp4();
+  if ($("btn-tb-agent")) $("btn-tb-agent").onclick = () => toggleCopilot();
+  if ($("btn-tb-mcp")) {
+    $("btn-tb-mcp").onclick = () => {
+      openManualTab("guides");
+      toast("已内置 17 个回声工坊 MCP 工具（支持剧本标注、TTS 合成、质检、预览与导出）", "info", 4000);
+    };
+  }
+  if ($("compile-pill")) {
+    $("compile-pill").onclick = () => {
+      const a = state.lastAnalysis;
+      if (a && a.diagnostics && a.diagnostics.length) {
+        const first = a.diagnostics[0];
+        state.scriptMode = "code";
+        const sname = getCurrentScriptName();
+        if (sname) openTab({ id: `script:${sname}`, kind: "script", title: `剧本-${sname}`, key: sname });
+        if (state.rglEditor) state.rglEditor.scrollToLine(first.line || 1);
+        toast(`第 ${first.line} 行: ${first.message}`, first.severity === "error" ? "err" : "info", 4500);
+      } else {
+        switchBottomTab("console", true);
+      }
+    };
+  }
+  document.querySelectorAll(".top-mode-btn[data-top-mode]").forEach((btn) => {
+    btn.onclick = () => {
+      const m = btn.dataset.topMode;
+      if (m === "manual") {
+        openManualTab("commands");
+      } else {
+        state.scriptMode = m;
+        const sname = getCurrentScriptName();
+        if (sname) openTab({ id: `script:${sname}`, kind: "script", title: `剧本-${sname}`, key: sname });
+        document.querySelectorAll(".seg-btn[data-script-mode]").forEach((b) => b.classList.toggle("active", b.dataset.scriptMode === m));
+        $("pane-storyboard").classList.toggle("active", m === "storyboard");
+        $("pane-code").classList.toggle("active", m === "code");
+        if (m === "code" && state.rglEditor) state.rglEditor.renderViewport(true);
+        syncTopModeButtons(m);
+      }
+    };
+  });
 }
 
 function bindGlobalShortcuts() {
@@ -1998,6 +2261,32 @@ function bindLayoutToggles() {
       else switchSidebar(target);
     };
   });
+
+  if ($("btn-theme-toggle")) {
+    $("btn-theme-toggle").onclick = (e) => {
+      e.stopPropagation();
+      $("theme-popover").classList.toggle("hidden");
+    };
+  }
+  document.querySelectorAll(".tp-item[data-set-theme]").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      applyTheme(btn.dataset.setTheme, true);
+    };
+  });
+  if ($("status-theme-pill")) {
+    $("status-theme-pill").onclick = () => {
+      const idx = THEME_ORDER.indexOf(state.uiTheme);
+      const next = THEME_ORDER[(idx + 1) % THEME_ORDER.length];
+      applyTheme(next, true);
+    };
+  }
+  if ($("char-search-input")) {
+    $("char-search-input").oninput = (e) => {
+      state.charSearchQuery = e.target.value;
+      renderExplorerTrees();
+    };
+  }
 }
 
 function bindSidebarEvents() {
@@ -2102,8 +2391,8 @@ function bindSidebarEvents() {
         await api("/api/project/script", { method: "POST", body: { project_path: state.projectPath, script_name: sname, rgl_text: rgl } });
         await loadProject(state.projectPath, true);
       }
-      const st = parsed.stats || {};
-      $("side-log-summary").textContent = `解析成功：对话 ${st.dialogs || 0} 句，骰子动画 ${st.dice_animations || 0} 个，场外注释 ${st.ooc_comments || 0} 条`;
+      const st = parsed.counts || parsed.stats || {};
+      $("side-log-summary").textContent = `解析完成 (${parsed.engine || "Rust"} ${parsed.elapsed_ms || 0}ms)：对话 ${st.dialogue_lines ?? st.dialogs ?? 0} 句，骰子动画 ${st.dice_animations || 0} 个，场外注释 ${st.ooc_commented ?? st.ooc_comments ?? 0} 条`;
       toast("跑团记录已解析并写入剧本", "ok");
     } catch (e) {
       toast(`解析失败: ${e.message}`, "err");
@@ -2138,10 +2427,65 @@ function bindScriptEvents() {
       document.querySelectorAll(".seg-btn[data-script-mode]").forEach((b) => b.classList.toggle("active", b === btn));
       $("pane-storyboard").classList.toggle("active", state.scriptMode === "storyboard");
       $("pane-code").classList.toggle("active", state.scriptMode === "code");
+      syncTopModeButtons(state.scriptMode);
+      if (state.scriptMode === "code" && state.rglEditor) {
+        state.rglEditor.renderViewport(true);
+      }
     };
   });
-  $("rgl-editor").oninput = updateCodeGutter;
-  $("rgl-editor").onscroll = () => { $("code-gutter").scrollTop = $("rgl-editor").scrollTop; };
+
+  // Right-edge quick editor micro-tools
+  if ($("btn-ed-wrap")) {
+    $("btn-ed-wrap").onclick = () => {
+      if (!state.rglEditor) return;
+      const on = state.rglEditor.toggleWrap();
+      $("btn-ed-wrap").classList.toggle("active", on);
+    };
+  }
+  if ($("btn-ed-undo")) $("btn-ed-undo").onclick = () => state.rglEditor && state.rglEditor.undo();
+  if ($("btn-ed-redo")) $("btn-ed-redo").onclick = () => state.rglEditor && state.rglEditor.redo();
+  if ($("btn-ed-find")) $("btn-ed-find").onclick = () => state.rglEditor && state.rglEditor.openFind();
+  if ($("btn-ed-ac")) $("btn-ed-ac").onclick = () => state.rglEditor && state.rglEditor.triggerAutocomplete(true);
+
+  // Storyboard filter & search & pager
+  document.querySelectorAll(".sb-fpill[data-sb-filter]").forEach((pill) => {
+    pill.onclick = () => {
+      state.sbFilter = pill.dataset.sbFilter;
+      state.sbOffset = 0;
+      document.querySelectorAll(".sb-fpill[data-sb-filter]").forEach((p) => p.classList.toggle("active", p === pill));
+      const sname = getCurrentScriptName();
+      if (sname) renderScriptView(sname);
+    };
+  });
+  let sbSearchTimer = null;
+  if ($("sb-search-input")) {
+    $("sb-search-input").oninput = (e) => {
+      clearTimeout(sbSearchTimer);
+      sbSearchTimer = setTimeout(() => {
+        state.sbQuery = e.target.value;
+        state.sbOffset = 0;
+        const sname = getCurrentScriptName();
+        if (sname) renderScriptView(sname);
+      }, 150);
+    };
+  }
+  if ($("btn-sb-prev")) {
+    $("btn-sb-prev").onclick = () => {
+      if (state.sbOffset <= 0) return;
+      state.sbOffset = Math.max(0, state.sbOffset - state.sbLimit);
+      const sname = getCurrentScriptName();
+      if (sname) fetchAndRenderStoryboardSlice(sname);
+    };
+  }
+  if ($("btn-sb-next")) {
+    $("btn-sb-next").onclick = () => {
+      if (state.sbOffset + state.sbLimit >= (state.sbTotalFiltered || 0)) return;
+      state.sbOffset += state.sbLimit;
+      const sname = getCurrentScriptName();
+      if (sname) fetchAndRenderStoryboardSlice(sname);
+    };
+  }
+
   $("btn-script-play").onclick = playCurrentScriptPreview;
   $("btn-script-save").onclick = saveCurrentScript;
   $("btn-script-synth").onclick = synthesizeCurrentScript;
@@ -2351,17 +2695,8 @@ function insertSnippetIntoScript(snippet) {
   renderTabs();
   renderActiveView();
 
-  const ed = $("rgl-editor");
-  if (!ed) return;
-  const start = ed.selectionStart ?? ed.value.length;
-  const end = ed.selectionEnd ?? ed.value.length;
-  const prefix = start > 0 && ed.value[start - 1] !== "\n" ? "\n" : "";
-  const toInsert = prefix + snippet + "\n";
-  ed.value = ed.value.slice(0, start) + toInsert + ed.value.slice(end);
-  const nextPos = start + toInsert.length;
-  ed.selectionStart = ed.selectionEnd = nextPos;
-  ed.focus();
-  updateCodeGutter();
+  if (!state.rglEditor) return;
+  state.rglEditor.insertAtCursor(snippet + "\n");
   toast(`已插入到剧本「${scriptTab.key}」（按 Ctrl+S 保存）`, "ok");
 }
 

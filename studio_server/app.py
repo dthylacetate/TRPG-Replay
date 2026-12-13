@@ -44,9 +44,40 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from studio_server.log_hub import log_hub  # noqa: E402
+from studio_server import rust_bridge  # noqa: E402
 
 log_hub.install_stdio_capture()
 log_hub.emit("TRPG-Replay Studio 后端已启动", level="INFO", source="Studio")
+
+UI_PREFS_PATH = Path(__file__).resolve().parent / "ui_prefs.json"
+
+
+def _load_ui_prefs() -> Dict[str, Any]:
+    defaults = {"ui_theme": "light"}
+    if UI_PREFS_PATH.is_file():
+        try:
+            raw = json.loads(UI_PREFS_PATH.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                defaults.update(raw)
+        except Exception:
+            pass
+    if defaults.get("ui_theme") not in ("light", "dark-hc", "dark-modern"):
+        defaults["ui_theme"] = "light"
+    return defaults
+
+
+def _save_ui_prefs(patch: Dict[str, Any]) -> Dict[str, Any]:
+    cur = _load_ui_prefs()
+    for k, v in patch.items():
+        if v is not None:
+            cur[k] = v
+    if cur.get("ui_theme") not in ("light", "dark-hc", "dark-modern"):
+        cur["ui_theme"] = "light"
+    try:
+        UI_PREFS_PATH.write_text(json.dumps(cur, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+    return cur
 
 from trpg_mcp import server as mcp_mod  # noqa: E402
 from studio_server.agent_runner import (  # noqa: E402
@@ -446,6 +477,29 @@ class ParseLogReq(BaseModel):
     max_line_chars: int = 65
 
 
+class AnalyzeRglReq(BaseModel):
+    rgl_text: str
+    project_path: Optional[str] = None
+    fps: int = 30
+
+
+class StoryboardSliceReq(BaseModel):
+    rgl_text: str
+    offset: int = 0
+    limit: int = 200
+    query: str = ""
+    filter_mode: str = "all"
+    fps: int = 30
+
+
+class SearchRglReq(BaseModel):
+    rgl_text: str
+    query: str
+    is_regex: bool = False
+    case_sensitive: bool = False
+    limit: int = 500
+
+
 class ReadLogFileReq(BaseModel):
     file_path: str
 
@@ -831,29 +885,44 @@ def api_get_manual() -> Dict[str, Any]:
 
 @app.get("/api/preferences")
 def api_get_preferences() -> Dict[str, Any]:
+    vals = dict(rpl_preference.get_struct())
+    ui_prefs = _load_ui_prefs()
+    vals["ui_theme"] = ui_prefs.get("ui_theme", "light")
     return {
         "ok": True,
         "file": str(rpl_preference.file),
-        "values": rpl_preference.get_struct(),
+        "values": vals,
+        "ui_theme": vals["ui_theme"],
         "defaults": {
-            rpl_preference.keyword[k]: v for k, v in rpl_preference.default.items()
+            **{rpl_preference.keyword[k]: v for k, v in rpl_preference.default.items()},
+            "ui_theme": "light",
         },
     }
 
 
 @app.post("/api/preferences")
 def api_save_preferences(req: PreferencesUpdateReq) -> Dict[str, Any]:
-    current = rpl_preference.get_struct()
-    current.update(req.values or {})
-    rpl_preference.set_struct(dict_input=current)
-    rpl_preference.execute()
-    try:
-        rpl_preference.dump_json()
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to save preference.json: {exc}")
-    # Sync MCP module URL if updated
-    mcp_mod.TTS_SERVER_URL = str(rpl_preference.local_tts_url).strip() or "http://127.0.0.1:9880"
-    return {"ok": True, "values": rpl_preference.get_struct()}
+    incoming = dict(req.values or {})
+    ui_theme = incoming.pop("ui_theme", None)
+    if ui_theme is not None:
+        _save_ui_prefs({"ui_theme": str(ui_theme)})
+
+    if incoming:
+        current = rpl_preference.get_struct()
+        current.update(incoming)
+        rpl_preference.set_struct(dict_input=current)
+        rpl_preference.execute()
+        try:
+            rpl_preference.dump_json()
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"Failed to save preference.json: {exc}")
+        # Sync MCP module URL if updated
+        mcp_mod.TTS_SERVER_URL = str(rpl_preference.local_tts_url).strip() or "http://127.0.0.1:9880"
+
+    vals = dict(rpl_preference.get_struct())
+    ui_prefs = _load_ui_prefs()
+    vals["ui_theme"] = ui_prefs.get("ui_theme", "light")
+    return {"ok": True, "values": vals, "ui_theme": vals["ui_theme"]}
 
 
 # ---------------------------------------------------------------------------
@@ -912,15 +981,38 @@ def api_get_project(path: str = Query(...)) -> Dict[str, Any]:
     _record_recent_project(cfg.get("Name") or proj_file.stem, str(proj_file))
 
     scripts: Dict[str, Any] = {}
+    chartab = data.get("chartab", {})
+    mediadef = data.get("mediadef", {})
+    known_chars = sorted({str(k).split(".", 1)[0] for k in chartab.keys()})
+    known_medias = sorted(str(k) for k in mediadef.keys())
+    proj_fps = int((cfg or {}).get("frame_rate") or 30)
+
     with mcp_mod._project_context(str(proj_file)):
         for sname, sstruct in logfile.items():
             rgl = mcp_mod.RplGenLog(dict_input=sstruct)
+            rgl_text = rgl.export()
+            analysis = rust_bridge.analyze_rgl(
+                rgl_text,
+                known_chars=known_chars,
+                known_medias=known_medias,
+                fps=proj_fps,
+            )
+            # For ultra-large million-char scripts, keep initial rows bounded and let Storyboard fetch paginated slices
+            total_items = len(sstruct) if isinstance(sstruct, dict) else 0
+            if total_items <= 800:
+                rows = _script_struct_to_rows(sstruct)
+                rows_truncated = False
+            else:
+                sl = rust_bridge.get_storyboard_slice(rgl_text, offset=0, limit=300, query="", filter_mode="all", fps=proj_fps)
+                rows = sl.get("rows", [])
+                rows_truncated = True
             scripts[sname] = {
-                "rgl_text": rgl.export(),
-                "rows": _script_struct_to_rows(sstruct),
+                "rgl_text": rgl_text,
+                "rows": rows,
+                "rows_truncated": rows_truncated,
+                "analysis": analysis,
             }
 
-    chartab = data.get("chartab", {})
     custom_cols: List[str] = []
     try:
         ct = CharTable(dict_input=chartab)
@@ -1342,8 +1434,20 @@ def api_save_script(req: SaveScriptReq) -> Dict[str, Any]:
     )
     if res.get("ok"):
         proj_data = json.loads(Path(req.project_path).read_text(encoding="utf-8"))
+        chartab = proj_data.get("chartab", {})
+        mediadef = proj_data.get("mediadef", {})
+        fps = int((proj_data.get("config") or {}).get("frame_rate") or 30)
+        known_chars = sorted({str(k).split(".", 1)[0] for k in chartab.keys()})
+        known_medias = sorted(str(k) for k in mediadef.keys())
+        res["analysis"] = rust_bridge.analyze_rgl(req.rgl_text, known_chars=known_chars, known_medias=known_medias, fps=fps)
         sstruct = proj_data.get("logfile", {}).get(req.script_name, {})
-        res["rows"] = _script_struct_to_rows(sstruct)
+        if len(sstruct) <= 800:
+            res["rows"] = _script_struct_to_rows(sstruct)
+            res["rows_truncated"] = False
+        else:
+            sl = rust_bridge.get_storyboard_slice(req.rgl_text, offset=0, limit=300, query="", filter_mode="all", fps=fps)
+            res["rows"] = sl.get("rows", [])
+            res["rows_truncated"] = True
     return res
 
 
@@ -1656,9 +1760,70 @@ def api_read_log_file(req: ReadLogFileReq) -> Dict[str, Any]:
     return {"ok": True, "filename": p.name, "text": p.read_text(encoding="utf-8", errors="replace")}
 
 
+# ---------------------------------------------------------------------------
+# Rust Native Engine Endpoints (RGL Compile/Analyze, Sparse Timeline, Search)
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/engine/info")
+def api_engine_info() -> Dict[str, Any]:
+    return {"ok": True, **rust_bridge.get_engine_info()}
+
+
+@app.post("/api/rgl/analyze")
+def api_rgl_analyze(req: AnalyzeRglReq) -> Dict[str, Any]:
+    known_chars: Optional[List[str]] = None
+    known_medias: Optional[List[str]] = None
+    fps = int(req.fps or 30)
+    if req.project_path:
+        try:
+            _, data = _load_rgpj(req.project_path)
+            known_chars = sorted({str(k).split(".", 1)[0] for k in (data.get("chartab") or {}).keys()})
+            known_medias = sorted(str(k) for k in (data.get("mediadef") or {}).keys())
+            fps = int((data.get("config") or {}).get("frame_rate") or fps)
+        except Exception:
+            pass
+    return rust_bridge.analyze_rgl(req.rgl_text, known_chars=known_chars, known_medias=known_medias, fps=fps)
+
+
+@app.post("/api/rgl/storyboard_slice")
+def api_rgl_storyboard_slice(req: StoryboardSliceReq) -> Dict[str, Any]:
+    return rust_bridge.get_storyboard_slice(
+        req.rgl_text,
+        offset=req.offset,
+        limit=req.limit,
+        query=req.query,
+        filter_mode=req.filter_mode,
+        fps=req.fps,
+    )
+
+
+@app.post("/api/rgl/search")
+def api_rgl_search(req: SearchRglReq) -> Dict[str, Any]:
+    return rust_bridge.search_rgl(
+        req.rgl_text,
+        query=req.query,
+        is_regex=req.is_regex,
+        case_sensitive=req.case_sensitive,
+        limit=req.limit,
+    )
+
+
 @app.post("/api/log/parse")
 def api_parse_log(req: ParseLogReq) -> Dict[str, Any]:
-    return mcp_mod.parse_raw_log(**req.model_dump())
+    res = rust_bridge.parse_trpg_log(
+        raw_text=req.raw_text,
+        add_tts_marker=req.add_tts_marker,
+        split_long_lines=req.split_long_lines,
+        max_line_chars=req.max_line_chars,
+    )
+    cnt = res.get("counts") or {}
+    log_hub.emit(
+        f"[{res.get('engine', 'Rust')}] 日志解析完成：台词 {cnt.get('dialogue_lines', 0)} 句，骰子动画 {cnt.get('dice_animations', 0)} 个 ({res.get('elapsed_ms', 0)}ms)",
+        level="INFO",
+        source="LogParser",
+    )
+    return res
 
 
 _preview_proc: Optional[subprocess.Popen] = None

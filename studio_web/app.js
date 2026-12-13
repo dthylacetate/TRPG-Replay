@@ -1633,6 +1633,7 @@ function renderCharView(charName) {
     const sub = v.Subtype || "default";
     const div = document.createElement("div");
     div.className = `s3-item ${sub === state.charSelectedSub ? "active" : ""}`;
+    div.dataset.sub = sub;
     div.innerHTML = `<span>${esc(sub)}</span><span class="s3-item-type">${esc(v.Animation || "NA")}</span>`;
     div.onclick = () => {
       state.charSelectedSub = sub;
@@ -1641,6 +1642,7 @@ function renderCharView(charName) {
     listEl.appendChild(div);
   }
 
+  if ($("char-save-status")) $("char-save-status").textContent = "修改自动保存";
   if (state.charSelectedSub) {
     const fullKey = `${charName}.${state.charSelectedSub}`;
     const sec = chartab[fullKey];
@@ -1658,10 +1660,24 @@ function renderCharForm(charName, sub, sec) {
 
   const animeOpts = animes.map((a) => `<option value="${esc(a)}" ${a === sec.Animation ? "selected" : ""}>${esc(a)}</option>`).join("");
   const bubbleOpts = bubbles.map((b) => `<option value="${esc(b)}" ${b === sec.Bubble ? "selected" : ""}>${esc(b)}</option>`).join("");
-  const voiceOpts = [`<option value="NA">（无配音 NA）</option>`]
-    .concat(state.voices.map((v) => `<option value="${esc(v.voice_id)}" ${v.voice_id === vParsed.voice_id ? "selected" : ""}>${esc(v.name || v.voice_id)} (${esc(v.voice_id)})</option>`))
-    .join("");
-  const emoOpts = state.emotions.map((e) => `<option value="${esc(e)}" ${e === vParsed.emotion ? "selected" : ""}>${esc(e)}</option>`).join("");
+  const knownVoiceIds = new Set();
+  const voiceOptsList = [`<option value="NA">（无配音 NA）</option>`];
+  for (const v of state.voices) {
+    const vid = v.id || v.voice_id || "";
+    if (!vid) continue;
+    knownVoiceIds.add(vid);
+    voiceOptsList.push(
+      `<option value="${esc(vid)}" ${vid === vParsed.voice_id ? "selected" : ""}>${esc(v.name || vid)} (${esc(vid)})</option>`
+    );
+  }
+  if (vParsed.voice_id && vParsed.voice_id !== "NA" && !knownVoiceIds.has(vParsed.voice_id)) {
+    voiceOptsList.push(`<option value="${esc(vParsed.voice_id)}" selected>${esc(vParsed.voice_id)} (自定义)</option>`);
+  }
+  const voiceOpts = voiceOptsList.join("");
+
+  const emoList = [...state.emotions];
+  if (vParsed.emotion && !emoList.includes(vParsed.emotion)) emoList.push(vParsed.emotion);
+  const emoOpts = emoList.map((e) => `<option value="${esc(e)}" ${e === vParsed.emotion ? "selected" : ""}>${esc(e)}</option>`).join("");
 
   body.innerHTML = `
     <div class="form-section">
@@ -1698,7 +1714,14 @@ function renderCharForm(charName, sub, sec) {
     </div>
   `;
 
+  $("cf-anim").onchange = () => saveCurrentChar({ refreshPreview: true });
+  $("cf-bubble").onchange = () => saveCurrentChar({ refreshPreview: true });
+  $("cf-engine").onchange = () => saveCurrentChar({ refreshPreview: false });
+  $("cf-voice").onchange = () => saveCurrentChar({ refreshPreview: false });
+  $("cf-emo").onchange = () => saveCurrentChar({ refreshPreview: false });
+  $("cf-sub").onchange = () => saveCurrentChar({ refreshPreview: true });
   $("cf-speed").oninput = (e) => { $("cf-speed-val").textContent = `${Number(e.target.value).toFixed(2)}x`; };
+  $("cf-speed").onchange = () => saveCurrentChar({ refreshPreview: false });
   $("btn-cf-play-ref").onclick = () => {
     const vid = $("cf-voice").value;
     if (!vid || vid === "NA") return toast("请先选择一个本地音色", "err");
@@ -1706,12 +1729,14 @@ function renderCharForm(charName, sub, sec) {
   };
 }
 
-async function saveCurrentChar() {
+async function saveCurrentChar(opts = {}) {
   const tab = getActiveTab();
-  if (!tab || tab.kind !== "char" || !state.charSelectedSub) return;
+  if (!tab || tab.kind !== "char" || !state.charSelectedSub || !$("cf-anim")) return;
   const charName = tab.key;
   const oldSub = state.charSelectedSub;
   const newSub = $("cf-sub").value.trim() || oldSub;
+  const stEl = $("char-save-status");
+  if (stEl) stEl.textContent = "保存中...";
 
   try {
     if (newSub !== oldSub) {
@@ -1719,6 +1744,12 @@ async function saveCurrentChar() {
         method: "POST",
         body: { project_path: state.projectPath, old_name: charName, new_name: charName, old_subtype: oldSub, new_subtype: newSub },
       });
+      const oldFull = `${charName}.${oldSub}`;
+      const newFull = `${charName}.${newSub}`;
+      if (state.project && state.project.chartab && state.project.chartab[oldFull]) {
+        state.project.chartab[newFull] = { ...state.project.chartab[oldFull], Subtype: newSub };
+        delete state.project.chartab[oldFull];
+      }
       state.charSelectedSub = newSub;
     }
     const res = await api("/api/project/character", {
@@ -1735,10 +1766,26 @@ async function saveCurrentChar() {
         speed: parseFloat($("cf-speed").value),
       },
     });
-    await loadProject(state.projectPath, true);
-    toast(`已保存角色「${res.key}」`, "ok");
+    if (state.project && state.project.chartab && res.key && res.entry) {
+      state.project.chartab[res.key] = res.entry;
+    }
+    if (newSub !== oldSub) {
+      renderExplorerTrees();
+      renderCharView(charName);
+    } else {
+      const subItem = Array.from($("char-subtype-list").children).find((el) => el.dataset.sub === state.charSelectedSub);
+      if (subItem) {
+        const typeEl = subItem.querySelector(".s3-item-type");
+        if (typeEl) typeEl.textContent = res.entry.Animation || "NA";
+      }
+      if (opts.refreshPreview) {
+        refreshCharPreview(res.key);
+      }
+    }
+    if (stEl) stEl.textContent = "已自动保存 ✓";
   } catch (e) {
-    toast(`保存失败: ${e.message}`, "err");
+    if (stEl) stEl.textContent = "保存失败";
+    toast(`自动保存失败: ${e.message}`, "err");
   }
 }
 
@@ -2447,7 +2494,10 @@ function bindSidebarEvents() {
     renderVoiceSidebar();
     toast("已刷新本地音色库", "ok");
   };
-  $("btn-open-voice-design").onclick = () => $("modal-voice-design").classList.remove("hidden");
+  $("btn-open-voice-design").onclick = () => {
+    $("vd-id").value = getUniqueVoiceId("custom_voice");
+    $("modal-voice-design").classList.remove("hidden");
+  };
 
   // Log Parser sidebar
   $("btn-pick-log-file").onclick = async () => {
@@ -2500,20 +2550,30 @@ function bindSidebarEvents() {
   $("btn-side-parse-replace").onclick = () => runLogParse(false);
 }
 
+function getUniqueVoiceId(baseId = "custom_voice") {
+  const clean = (baseId || "custom_voice").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 40) || "custom_voice";
+  const used = new Set((state.voices || []).map((v) => v.id || v.voice_id).filter(Boolean));
+  if (!used.has(clean)) return clean;
+  let i = 2;
+  while (used.has(`${clean}_${i}`)) i++;
+  return `${clean}_${i}`;
+}
+
 function renderVoiceSidebar() {
   const el = $("voice-list");
   el.innerHTML = "";
   for (const v of state.voices) {
+    const vid = v.id || v.voice_id || "";
     const div = document.createElement("div");
     div.className = "voice-item";
     div.innerHTML = `
       <div class="voice-meta">
-        <div class="voice-name">${esc(v.name || v.voice_id)}</div>
-        <div class="voice-sub">${esc(v.voice_id)} · ${esc(v.default_engine || "qwen3")}</div>
+        <div class="voice-name">${esc(v.name || vid)}</div>
+        <div class="voice-sub">${esc(vid)} · ${esc(v.default_engine || "qwen3")}</div>
       </div>
       <button class="vsc-btn sm">▶</button>
     `;
-    div.querySelector("button").onclick = () => playAudioUrl(`/api/voices/${encodeURIComponent(v.voice_id)}/ref`);
+    div.querySelector("button").onclick = () => playAudioUrl(`/api/voices/${encodeURIComponent(vid)}/ref`);
     el.appendChild(div);
   }
 }
@@ -2652,7 +2712,6 @@ function bindMediaEvents() {
 }
 
 function bindCharEvents() {
-  $("btn-char-save").onclick = saveCurrentChar;
   $("btn-char-refresh-preview").onclick = () => {
     const tab = getActiveTab();
     if (tab && tab.kind === "char" && state.charSelectedSub) {
@@ -3057,10 +3116,9 @@ function bindVoiceDesignModal() {
     $("vd-pace").value = pace;
     $("vd-mood").value = mood;
     $("vd-tags").value = tags;
-    if ($("vd-id").value === "custom_voice_01" || Object.values(VD_PRESETS).some((x) => x[6] === $("vd-id").value)) {
-      $("vd-id").value = defId;
-      $("vd-name").value = defName;
-    }
+    const nextId = getUniqueVoiceId(defId);
+    $("vd-id").value = nextId;
+    $("vd-name").value = nextId === defId ? defName : `${defName}_${nextId.split("_").pop()}`;
     rebuildVdDesc();
   };
 
@@ -3116,11 +3174,20 @@ function bindVoiceDesignModal() {
       if (!res.ok) throw new Error(await res.text());
       if (saveToLib) {
         const j = await res.json();
-        $("vd-status-line").textContent = `已保存新音色「${payload.name}」(${vid})，默认引擎: ${payload.default_engine}`;
-        toast(`已保存新音色: ${j.voice_id || vid}`, "ok");
+        const savedId = j.voice_id || (j.voice && j.voice.id) || vid;
+        $("vd-status-line").textContent = `已保存新音色「${payload.name}」(${savedId})，默认引擎: ${payload.default_engine}`;
+        toast(`已保存新音色: ${savedId}`, "ok");
         const vres = await api("/api/voices");
         state.voices = vres.voices || [];
         renderVoiceSidebar();
+        // Refresh character editor voice dropdown if a character tab is active
+        const activeTab = getActiveTab();
+        if (activeTab && activeTab.kind === "char" && state.charSelectedSub) {
+          const fullKey = `${activeTab.key}.${state.charSelectedSub}`;
+          const curSec = state.project && state.project.chartab && state.project.chartab[fullKey];
+          if (curSec) renderCharForm(activeTab.key, state.charSelectedSub, curSec);
+        }
+        $("vd-id").value = getUniqueVoiceId($("vd-preset").value === "custom" ? "custom_voice" : $("vd-preset").value);
         checkTtsStatus();
       } else {
         const blob = await res.blob();

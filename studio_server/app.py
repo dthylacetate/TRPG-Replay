@@ -1689,9 +1689,29 @@ def api_tts_unload() -> Dict[str, Any]:
     return mcp_mod.unload_tts_models()
 
 
+def _ensure_unique_voice_id(base_id: str) -> str:
+    """Return a non-colliding voice folder ID under VOICES_DIR."""
+    clean = (base_id or "custom_voice").strip() or "custom_voice"
+    if not (VOICES_DIR / clean).exists():
+        return clean
+    idx = 2
+    while (VOICES_DIR / f"{clean[:42]}_{idx}").exists():
+        idx += 1
+    return f"{clean[:42]}_{idx}"
+
+
 @app.get("/api/voices")
 def api_list_voices() -> Dict[str, Any]:
-    return mcp_mod.list_voices()
+    res = dict(mcp_mod.list_voices() or {})
+    voices = []
+    for item in res.get("voices") or []:
+        v = dict(item)
+        vid = v.get("id") or v.get("voice_id") or ""
+        v["id"] = vid
+        v["voice_id"] = vid
+        voices.append(v)
+    res["voices"] = voices
+    return res
 
 
 @app.get("/api/emotions")
@@ -1710,14 +1730,22 @@ def api_voice_ref_audio(voice_id: str):
 @app.post("/api/voices/design")
 def api_design_voice(req: VoiceDesignProxyReq):
     url = f"{mcp_mod.TTS_SERVER_URL}/voice_design"
+    payload = req.model_dump()
+    final_id = payload.get("voice_id") or "custom_voice"
+    if req.save_to_library:
+        final_id = _ensure_unique_voice_id(final_id)
+        payload["voice_id"] = final_id
     try:
-        resp = requests.post(url, json=req.model_dump(), timeout=240)
+        resp = requests.post(url, json=payload, timeout=240)
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Local TTS server offline: {exc}")
     if resp.status_code != 200:
         raise HTTPException(status_code=resp.status_code, detail=resp.text[:400])
     if req.save_to_library:
-        return resp.json()
+        res_json = resp.json()
+        if isinstance(res_json, dict) and not res_json.get("voice_id"):
+            res_json["voice_id"] = final_id
+        return res_json
     return Response(content=resp.content, media_type="audio/wav")
 
 
@@ -1730,6 +1758,7 @@ def api_import_voice(req: ImportVoiceReq) -> Dict[str, Any]:
     vid = (req.voice_id or "").strip()
     if not re.match(r"^[A-Za-z0-9_-]{2,48}$", vid):
         raise HTTPException(status_code=400, detail="音色 ID 只能包含英文字母、数字、下划线或连字符（2~48位）")
+    vid = _ensure_unique_voice_id(vid)
 
     src = Path((req.wav_path or "").strip().strip('"')).expanduser().resolve()
     if not src.is_file():

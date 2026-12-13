@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import time
+import traceback
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -36,11 +37,16 @@ for _p in (str(REPO_ROOT), str(REPLAY_APP_DIR)):
         sys.path.insert(0, _p)
 
 import requests
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+
+from studio_server.log_hub import log_hub  # noqa: E402
+
+log_hub.install_stdio_capture()
+log_hub.emit("TRPG-Replay Studio 后端已启动", level="INFO", source="Studio")
 
 from trpg_mcp import server as mcp_mod  # noqa: E402
 from studio_server.agent_runner import (  # noqa: E402
@@ -81,6 +87,25 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(Exception)
+async def _global_exception_handler(request: Request, exc: Exception):
+    tb = traceback.format_exc()
+    log_hub.emit(f"请求异常 [{request.method} {request.url.path}]: {exc}\n{tb}", level="ERROR", source="Backend")
+    return JSONResponse(status_code=500, content={"ok": False, "detail": str(exc)})
+
+
+@app.get("/api/logs")
+def api_get_logs(since: int = Query(0), limit: int = Query(500)) -> Dict[str, Any]:
+    res = log_hub.get_entries(since_seq=since, limit=limit)
+    return {"ok": True, **res}
+
+
+@app.post("/api/logs/clear")
+def api_clear_logs() -> Dict[str, Any]:
+    seq = log_hub.clear()
+    return {"ok": True, "latest_seq": seq}
 
 # Media category -> concrete class types (matches original MDFCollapsing)
 MEDIA_CATEGORIES: Dict[str, Dict[str, Any]] = {
@@ -1241,7 +1266,7 @@ def api_upsert_character(req: UpsertCharReq) -> Dict[str, Any]:
         else:
             eng = req.engine or "indextts2"
             emo = req.emotion or "neutral"
-            entry["Voice"] = f"local::{eng}::{req.voice_id}::{emo}"
+            entry["Voice"] = f"Local::{eng}:{req.voice_id}:{emo}"
 
     if req.speech_rate is not None:
         entry["SpeechRate"] = int(req.speech_rate)
@@ -1548,17 +1573,69 @@ def api_design_voice(req: VoiceDesignProxyReq):
 
 @app.post("/api/tts/synthesize_script")
 def api_synthesize_script(req: SynthesizeScriptReq) -> Dict[str, Any]:
-    return mcp_mod.synthesize_script(**req.model_dump())
+    t0 = time.time()
+    log_hub.emit(f"开始批量语音合成：剧本「{req.script_name}」", level="INFO", source="LocalTTS")
+    try:
+        res = mcp_mod.synthesize_script(**req.model_dump())
+    except Exception as exc:
+        log_hub.emit(f"批量语音合成异常：{exc}\n{traceback.format_exc()}", level="ERROR", source="LocalTTS")
+        raise
+    elapsed = time.time() - t0
+    if isinstance(res, dict) and res.get("ok"):
+        log_hub.emit(
+            f"批量语音合成完成：剧本「{req.script_name}」，本次处理 {res.get('synthesized_lines', 0)} 句，耗时 {elapsed:.2f}s",
+            level="INFO",
+            source="LocalTTS",
+        )
+    else:
+        err = res.get("error") if isinstance(res, dict) else str(res)
+        log_hub.emit(f"批量语音合成失败（{elapsed:.2f}s）：{err}", level="ERROR", source="LocalTTS")
+    return res
 
 
 @app.post("/api/tts/resynthesize_line")
 def api_resynthesize_line(req: ResynthLineReq) -> Dict[str, Any]:
-    return mcp_mod.resynthesize_line(**req.model_dump())
+    log_hub.emit(
+        f"单句重抽语音：剧本「{req.script_name}」第 {req.line_index} 行 | emotion={req.emotion} | seed={req.seed}",
+        level="INFO",
+        source="LocalTTS",
+    )
+    try:
+        res = mcp_mod.resynthesize_line(**req.model_dump())
+    except Exception as exc:
+        log_hub.emit(f"单句重抽失败：{exc}\n{traceback.format_exc()}", level="ERROR", source="LocalTTS")
+        raise
+    if isinstance(res, dict) and res.get("ok"):
+        log_hub.emit(
+            f"单句重抽完成：第 {req.line_index} 行 | 时长={res.get('duration', '?')}s | 文件={res.get('audio_ref', '')}",
+            level="INFO",
+            source="LocalTTS",
+        )
+    else:
+        err = res.get("error") if isinstance(res, dict) else str(res)
+        log_hub.emit(f"单句重抽失败：{err}", level="ERROR", source="LocalTTS")
+    return res
 
 
 @app.post("/api/tts/audit")
 def api_audit_audio(req: AuditAudioReq) -> Dict[str, Any]:
-    return mcp_mod.audit_script_audio(**req.model_dump())
+    log_hub.emit(f"开始音频质量巡检 (QA)：剧本「{req.script_name}」", level="INFO", source="AudioQA")
+    res = mcp_mod.audit_script_audio(**req.model_dump())
+    if isinstance(res, dict):
+        issues = res.get("issues") or []
+        lvl = "WARN" if issues else "INFO"
+        log_hub.emit(
+            f"音频质检完成：已检 {res.get('checked_lines', 0)} 句，发现异常 {len(issues)} 处",
+            level=lvl,
+            source="AudioQA",
+        )
+        for iss in issues[:20]:
+            log_hub.emit(
+                f"  · 第 {iss.get('line_index')} 行 [{iss.get('speaker', '')}]：{iss.get('reason', '')} ({iss.get('audio_ref', '')})",
+                level="WARN",
+                source="AudioQA",
+            )
+    return res
 
 
 # ---------------------------------------------------------------------------
@@ -1650,9 +1727,14 @@ def api_preview_play(req: PlayPreviewReq) -> Dict[str, Any]:
     time.sleep(0.4)
     if proc.poll() is not None and proc.returncode != 0:
         err_text = (proc.stderr.read() if proc.stderr else "").strip() or (proc.stdout.read() if proc.stdout else "").strip()
+        if err_text:
+            for ln in err_text.splitlines():
+                log_hub.emit(ln, level="ERROR", source="Preview")
         last_line = err_text.splitlines()[-1] if err_text else f"退出码 {proc.returncode}"
         return {"ok": False, "error": f"播放预览启动失败: {last_line}"}
 
+    log_hub.emit(f"已启动原版实时播放预览窗口 (PID={proc.pid}, 剧本={req.script_name})", level="INFO", source="Preview")
+    log_hub.tail_subprocess(proc, source="Preview")
     _preview_proc = proc
     return {
         "ok": True,
@@ -1680,12 +1762,46 @@ def api_preview_stop() -> Dict[str, Any]:
 
 @app.post("/api/export/mp4")
 def api_export_mp4(req: ExportVideoReq) -> Dict[str, Any]:
-    return mcp_mod.export_video(**req.model_dump())
+    t0 = time.time()
+    log_hub.emit(f"开始导出 1080p MP4 视频：剧本「{req.script_name}」", level="INFO", source="Export")
+    try:
+        res = mcp_mod.export_video(**req.model_dump())
+    except Exception as exc:
+        log_hub.emit(f"导出 MP4 异常：{exc}\n{traceback.format_exc()}", level="ERROR", source="Export")
+        raise
+    elapsed = time.time() - t0
+    if isinstance(res, dict) and res.get("ok"):
+        log_hub.emit(
+            f"导出 MP4 成功（耗时 {elapsed:.2f}s）：{res.get('mp4_path') or res.get('output_path')}",
+            level="INFO",
+            source="Export",
+        )
+    else:
+        err = res.get("error") if isinstance(res, dict) else str(res)
+        log_hub.emit(f"导出 MP4 失败（{elapsed:.2f}s）：{err}", level="ERROR", source="Export")
+    return res
 
 
 @app.post("/api/export/pr_xml")
 def api_export_pr_xml(req: ExportPrXmlReq) -> Dict[str, Any]:
-    return mcp_mod.export_pr_xml(**req.model_dump())
+    t0 = time.time()
+    log_hub.emit(f"开始导出 Premiere Pro 工程 (.prproj.xml)：剧本「{req.script_name}」", level="INFO", source="PR-XML")
+    try:
+        res = mcp_mod.export_pr_xml(**req.model_dump())
+    except Exception as exc:
+        log_hub.emit(f"导出 PR 工程异常：{exc}\n{traceback.format_exc()}", level="ERROR", source="PR-XML")
+        raise
+    elapsed = time.time() - t0
+    if isinstance(res, dict) and res.get("ok"):
+        log_hub.emit(
+            f"导出 PR 工程成功（耗时 {elapsed:.2f}s）：{res.get('xml_path')}（PNG 素材 {res.get('asset_count', 0)} 张）",
+            level="INFO",
+            source="PR-XML",
+        )
+    else:
+        err = res.get("error") if isinstance(res, dict) else str(res)
+        log_hub.emit(f"导出 PR 工程失败（{elapsed:.2f}s）：{err}", level="ERROR", source="PR-XML")
+    return res
 
 
 # ---------------------------------------------------------------------------
@@ -1883,13 +1999,21 @@ def api_save_agent_config(req: AgentConfigReq) -> Dict[str, Any]:
 
 @app.post("/api/agent/chat")
 def api_agent_chat(req: AgentChatReq) -> Dict[str, Any]:
-    return run_agent_chat(
+    last_user = next((m.get("content", "") for m in reversed(req.messages or []) if m.get("role") == "user"), "")
+    log_hub.emit(f"收到 Agent 指令：{str(last_user)[:80]}", level="INFO", source="Agent")
+    res = run_agent_chat(
         mcp_mod=mcp_mod,
         messages=req.messages,
         project_path=req.project_path,
         script_name=req.script_name,
         selected_lines=req.selected_lines,
     )
+    if isinstance(res, dict):
+        for tc in res.get("tool_calls") or []:
+            log_hub.emit(f"Agent 调用工具 -> {tc.get('tool')}({json.dumps(tc.get('arguments') or {}, ensure_ascii=False)[:120]})", level="INFO", source="Agent")
+        if not res.get("ok"):
+            log_hub.emit(f"Agent 执行失败：{res.get('error')}", level="ERROR", source="Agent")
+    return res
 
 
 # ---------------------------------------------------------------------------

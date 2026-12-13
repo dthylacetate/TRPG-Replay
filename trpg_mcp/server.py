@@ -297,7 +297,7 @@ def upsert_character(
             vid = voice_id.strip()
             if not vid or vid == "NA":
                 voice_expr = "NA"
-            elif vid.startswith("Local::") or vid.startswith("Beats::"):
+            elif vid.lower().startswith("local::") or vid.startswith("Beats::"):
                 voice_expr = vid
             else:
                 emo = (default_emotion or "neutral").strip()

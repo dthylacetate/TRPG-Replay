@@ -119,7 +119,7 @@ def parse_local_voice_spec(
       - 'uncle_detective'                        -> (default_engine, 'uncle_detective', 'neutral')
     """
     raw = str(voice_str).strip()
-    if raw.startswith('Local::'):
+    if raw.lower().startswith('local::'):
         raw = raw[7:].strip()
 
     engine = default_engine
@@ -266,6 +266,10 @@ class Local_TTS_engine(TTS_engine):
             'use_cache': True,
         }
         url = f"{Local_TTS_engine.SERVER_URL.rstrip('/')}/tts"
+        print(
+            f"[LocalTTS] -> POST {url} | 角色={self.ID} | 引擎={self.engine} | 音色={self.voice_id} | "
+            f"情绪={emo} | 语速={self.speed}x | seed={seed} | 文本={text[:40]}"
+        )
         try:
             resp = requests.post(url, json=payload, timeout=Local_TTS_engine.TIMEOUT)
         except requests.exceptions.ConnectionError as exc:
@@ -278,7 +282,14 @@ class Local_TTS_engine(TTS_engine):
                 detail = resp.json().get('detail', resp.text)
             except Exception:
                 detail = resp.text
-            raise RuntimeError(f"LocalTTS HTTP {resp.status_code}: {detail}")
+            detail_str = str(detail)[:300]
+            print(
+                f"[LocalTTS ERROR] HTTP {resp.status_code} | 角色={self.ID} | 引擎={self.engine} | "
+                f"音色={self.voice_id} | 情绪={emo} | 详情={detail_str}"
+            )
+            raise RuntimeError(
+                f"LocalTTS HTTP {resp.status_code} (引擎={self.engine}, 音色={self.voice_id}, 情绪={emo}): {detail_str}"
+            )
 
         os.makedirs(os.path.dirname(os.path.abspath(ofile)), exist_ok=True)
         with open(ofile, 'wb') as fp:
@@ -288,7 +299,13 @@ class Local_TTS_engine(TTS_engine):
             raise RuntimeError(f"LocalTTS returned empty audio for: {text[:20]}")
 
         self.silence_slicer(ofile)
-        cache_tag = " [cache]" if resp.headers.get("X-Cache-Hit") == "1" else ""
+        cache_hit = resp.headers.get("X-Cache-Hit") == "1"
+        dur_hdr = resp.headers.get("X-Duration", "?")
+        cache_tag = " [cache]" if cache_hit else ""
+        print(
+            f"[LocalTTS OK] 角色={self.ID} | 引擎={self.engine} | 音色={self.voice_id} | 情绪={emo} | "
+            f"时长={dur_hdr}s{cache_tag} -> {os.path.basename(ofile)}"
+        )
         self.print_success(text=f"[{emo}]{cache_tag} {text}", ofile=ofile)
 
     @classmethod

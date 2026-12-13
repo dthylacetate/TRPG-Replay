@@ -50,7 +50,8 @@
           <button class="menu-trigger">视图(V)</button>
           <div class="menu-dropdown">
             <button data-action="toggle-sidebar"><span>切换左侧资源管理器</span><kbd>Ctrl+B</kbd></button>
-            <button data-action="toggle-bottom"><span>切换底部单帧预览面板</span><kbd>Ctrl+J</kbd></button>
+            <button data-action="toggle-bottom"><span>切换底部面板 (预览/日志)</span><kbd>Ctrl+J</kbd></button>
+            <button data-action="open-console"><span>打开底部输出日志 (Console)</span><kbd></kbd></button>
             <button data-action="toggle-copilot"><span>切换右侧 Agent 面板</span><kbd></kbd></button>
             <div class="menu-sep"></div>
             <button data-action="open-settings"><span>打开全部设置...</span><kbd>Ctrl+,</kbd></button>
@@ -460,22 +461,40 @@
         </div>
       </div>
 
-      <!-- Bottom Collapsible 1080p Script Frame Preview Panel -->
+      <!-- Bottom Collapsible Panel (1080p Preview + Real-time Console) -->
       <section class="bottom-panel" id="bottom-panel">
         <div class="panel-header">
           <div class="panel-tabs">
-            <button class="ptab active">单帧预览 (1080p)</button>
+            <button class="ptab active" data-btab="preview">单帧预览 (1080p)</button>
+            <button class="ptab" data-btab="console">输出日志 (Console) <span class="ptab-badge hidden" id="console-err-badge">0</span></button>
           </div>
           <div class="panel-controls">
-            <span id="preview-meta" class="muted">点击分镜表任意行渲染对应画面</span>
-            <button id="btn-rerender-frame" class="vsc-btn sm">刷新帧</button>
-            <button id="btn-close-bottom" class="icon-btn sm" title="折叠面板">×</button>
+            <div class="bp-ctrl-group active" id="bp-ctrl-preview">
+              <span id="preview-meta" class="muted">点击分镜表任意行渲染对应画面</span>
+              <button id="btn-rerender-frame" class="vsc-btn sm">刷新帧</button>
+            </div>
+            <div class="bp-ctrl-group" id="bp-ctrl-console">
+              <select id="console-filter" class="mini-select" title="按日志级别过滤">
+                <option value="ALL">全部级别</option>
+                <option value="WARN">警告与错误</option>
+                <option value="ERROR">仅错误</option>
+              </select>
+              <label class="console-chk"><input type="checkbox" id="console-autoscroll" checked /> 自动滚动</label>
+              <button id="btn-console-copy" class="vsc-btn sm" title="复制当前日志到剪贴板">复制</button>
+              <button id="btn-console-clear" class="vsc-btn sm" title="清空日志">清空</button>
+            </div>
+            <button id="btn-close-bottom" class="icon-btn sm" title="折叠面板 (Ctrl+J)">×</button>
           </div>
         </div>
         <div class="panel-body">
-          <div class="preview-canvas-box">
-            <img id="preview-img" alt="Frame preview" />
-            <div id="preview-placeholder" class="canvas-placeholder">在剧本分镜表中点击任意一行或“预览帧”按钮查看 1080p 渲染画面</div>
+          <div class="bp-pane active" id="bp-pane-preview">
+            <div class="preview-canvas-box">
+              <img id="preview-img" alt="Frame preview" />
+              <div id="preview-placeholder" class="canvas-placeholder">在剧本分镜表中点击任意一行或“预览帧”按钮查看 1080p 渲染画面</div>
+            </div>
+          </div>
+          <div class="bp-pane" id="bp-pane-console">
+            <div id="console-output" class="console-output"></div>
           </div>
         </div>
       </section>

@@ -32,6 +32,12 @@ const state = {
   manualMode: "commands", // 'commands' | 'guides'
   manualCat: "all",
   manualQuery: "",
+  // Bottom panel & live console log state
+  bottomTab: "preview", // 'preview' | 'console'
+  logSeq: 0,
+  logEntries: [],
+  logFilter: "ALL",
+  unreadErrors: 0,
   // Agent state
   chatMessages: [],
   agentConfig: {},
@@ -124,6 +130,7 @@ async function boot() {
     renderManualSidebar();
     updateAgentHint();
     checkTtsStatus();
+    startConsolePolling();
 
     if (state.projects.length > 0) {
       await loadProject(state.projects[0].path);
@@ -517,9 +524,7 @@ async function saveCurrentScript() {
 async function renderPreviewFrame(scriptName, lineIndex) {
   if (!state.projectPath || !scriptName) return;
   state.lastPreviewLine = lineIndex;
-  // Auto expand bottom panel
-  $("bottom-panel").classList.remove("collapsed");
-  $("btn-toggle-bottom").classList.add("active");
+  switchBottomTab("preview", true);
   $("preview-meta").textContent = `正在渲染 ${scriptName} 第 ${lineIndex} 行...`;
   try {
     const res = await api("/api/preview/frame", {
@@ -557,16 +562,19 @@ async function resynthLine(scriptName, lineIndex) {
 async function synthesizeCurrentScript() {
   const sname = getCurrentScriptName();
   if (!state.projectPath || !sname) return toast("请先打开一个剧本", "err");
+  switchBottomTab("console", true);
   toast(`正在批量合成「${sname}」配音，请稍候...`, "info", 5000);
   try {
     const res = await api("/api/tts/synthesize_script", {
       method: "POST",
       body: { project_path: state.projectPath, script_name: sname },
     });
+    await pollConsoleLogs();
     if (!res.ok) throw new Error(res.error || "合成失败");
     await loadProject(state.projectPath, true);
-    toast(`合成完成：${res.synthesized_count || 0} 句`, "ok", 5000);
+    toast(`合成完成：${res.synthesized_lines ?? res.synthesized_count ?? 0} 句`, "ok", 5000);
   } catch (e) {
+    await pollConsoleLogs();
     toast(`合成失败: ${e.message}`, "err", 5000);
   }
 }
@@ -574,20 +582,23 @@ async function synthesizeCurrentScript() {
 async function auditCurrentScript() {
   const sname = getCurrentScriptName();
   if (!state.projectPath || !sname) return toast("请先打开一个剧本", "err");
+  switchBottomTab("console", true);
   toast(`正在对「${sname}」执行音频质检...`);
   try {
     const res = await api("/api/tts/audit", {
       method: "POST",
       body: { project_path: state.projectPath, script_name: sname, auto_reroll: false },
     });
+    await pollConsoleLogs();
     if (!res.ok) throw new Error(res.error || "质检失败");
     const issues = res.issues || [];
     if (!issues.length) {
       toast(`质检通过：共检查 ${res.checked || 0} 句，全部正常！`, "ok", 4500);
     } else {
-      toast(`发现 ${issues.length} 处异常（可在 Agent 面板中一键修复）`, "err", 5000);
+      toast(`发现 ${issues.length} 处异常（详情见下方日志或让 Agent 一键修复）`, "err", 5000);
     }
   } catch (e) {
+    await pollConsoleLogs();
     toast(`质检失败: ${e.message}`, "err");
   }
 }
@@ -600,15 +611,18 @@ async function playCurrentScriptPreview() {
   if (activeTab && activeTab.kind === "script" && state.scriptMode === "code") {
     await saveCurrentScript();
   }
+  switchBottomTab("console", true);
   toast(`正在启动「${sname}」原版实时播放预览窗口...`, "info", 3500);
   try {
     const res = await api("/api/preview/play", {
       method: "POST",
       body: { project_path: state.projectPath, script_name: sname },
     });
+    await pollConsoleLogs();
     if (!res.ok) throw new Error(res.error || "播放预览启动失败");
     toast(res.message || "已启动播放预览窗口", "ok", 5000);
   } catch (e) {
+    await pollConsoleLogs();
     toast(e.message || "播放预览失败", "err", 6500);
   }
 }
@@ -616,15 +630,18 @@ async function playCurrentScriptPreview() {
 async function exportCurrentMp4() {
   const sname = getCurrentScriptName();
   if (!state.projectPath || !sname) return toast("请先打开一个剧本", "err");
+  switchBottomTab("console", true);
   toast(`正在导出「${sname}」1080p MP4 视频...`, "info", 6000);
   try {
     const res = await api("/api/export/mp4", {
       method: "POST",
       body: { project_path: state.projectPath, script_name: sname },
     });
+    await pollConsoleLogs();
     if (!res.ok) throw new Error(res.error || "导出失败");
     toast(`MP4 导出成功: ${res.mp4_path || res.output_path}`, "ok", 6000);
   } catch (e) {
+    await pollConsoleLogs();
     toast(`导出失败: ${e.message}`, "err", 6000);
   }
 }
@@ -637,6 +654,7 @@ async function exportCurrentPrXml() {
     outDir = await window.pywebview.api.pick_folder(state.projectPath);
     if (!outDir) return; // User cancelled folder picker
   }
+  switchBottomTab("console", true);
   toast(`正在导出「${sname}」Premiere Pro 工程 (.prproj.xml)...`, "info", 5000);
   try {
     const res = await api("/api/export/pr_xml", {
@@ -647,10 +665,12 @@ async function exportCurrentPrXml() {
         output_dir: outDir,
       },
     });
+    await pollConsoleLogs();
     if (!res.ok) throw new Error(res.error || "导出 PR 工程失败");
     const extra = res.main_srt_path ? "（已同步生成 SRT 字幕）" : "";
     toast(`PR 工程导出成功: ${res.xml_path} ${extra}`, "ok", 7000);
   } catch (e) {
+    await pollConsoleLogs();
     toast(`导出 PR 工程失败: ${e.message}`, "err", 6000);
   }
 }
@@ -1285,11 +1305,24 @@ async function refreshMediaPreview(mediaKey, sec) {
 
 function parseVoiceStr(v) {
   if (!v || v === "NA") return { engine: "indextts2", voice_id: "", emotion: "neutral" };
-  if (v.startsWith("local::")) {
-    const p = v.split("::");
-    return { engine: p[1] || "indextts2", voice_id: p[2] || "", emotion: p[3] || "neutral" };
+  let raw = String(v).trim();
+  if (raw.toLowerCase().startsWith("local::")) {
+    raw = raw.slice(7).trim();
+    const parts = raw.split(":").map((s) => s.trim()).filter(Boolean);
+    if (parts.length >= 3) {
+      return { engine: parts[0].toLowerCase(), voice_id: parts[1], emotion: parts[2] };
+    }
+    if (parts.length === 2) {
+      if (["indextts2", "qwen3"].includes(parts[0].toLowerCase())) {
+        return { engine: parts[0].toLowerCase(), voice_id: parts[1], emotion: "neutral" };
+      }
+      return { engine: "indextts2", voice_id: parts[0], emotion: parts[1] };
+    }
+    if (parts.length === 1) {
+      return { engine: "indextts2", voice_id: parts[0], emotion: "neutral" };
+    }
   }
-  return { engine: "indextts2", voice_id: v, emotion: "neutral" };
+  return { engine: "indextts2", voice_id: raw, emotion: "neutral" };
 }
 
 function renderCharView(charName) {
@@ -1720,6 +1753,7 @@ function dispatchAction(act) {
     case "export-mp4": exportCurrentMp4(); break;
     case "toggle-sidebar": toggleSidebar(); break;
     case "toggle-bottom": toggleBottomPanel(); break;
+    case "open-console": switchBottomTab("console", true); break;
     case "toggle-copilot": toggleCopilot(); break;
   }
 }
@@ -1804,6 +1838,117 @@ function switchSidebar(sideName) {
   document.querySelectorAll(".side-view").forEach((v) => v.classList.toggle("active", v.id === `side-${sideName}`));
 }
 
+function switchBottomTab(tabName, expand = false) {
+  state.bottomTab = tabName === "console" ? "console" : "preview";
+  if (expand) {
+    $("bottom-panel").classList.remove("collapsed");
+    $("btn-toggle-bottom").classList.add("active");
+  }
+  document.querySelectorAll(".ptab[data-btab]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.btab === state.bottomTab);
+  });
+  ["preview", "console"].forEach((k) => {
+    const ctrl = $(`bp-ctrl-${k}`);
+    const pane = $(`bp-pane-${k}`);
+    if (ctrl) ctrl.classList.toggle("active", k === state.bottomTab);
+    if (pane) pane.classList.toggle("active", k === state.bottomTab);
+  });
+  if (state.bottomTab === "console") {
+    state.unreadErrors = 0;
+    updateConsoleErrBadge();
+    const out = $("console-output");
+    if (out && $("console-autoscroll") && $("console-autoscroll").checked) {
+      out.scrollTop = out.scrollHeight;
+    }
+  }
+}
+
+function updateConsoleErrBadge() {
+  const badge = $("console-err-badge");
+  if (!badge) return;
+  if (state.unreadErrors > 0) {
+    badge.textContent = String(state.unreadErrors);
+    badge.classList.remove("hidden");
+  } else {
+    badge.textContent = "0";
+    badge.classList.add("hidden");
+  }
+}
+
+function passesLogFilter(entry) {
+  const f = state.logFilter || "ALL";
+  if (f === "ERROR") return entry.level === "ERROR";
+  if (f === "WARN") return entry.level === "ERROR" || entry.level === "WARN";
+  return true;
+}
+
+function makeLogLineNode(entry) {
+  const div = document.createElement("div");
+  div.className = `log-line log-lvl-${entry.level || "INFO"}`;
+  div.innerHTML = `<span class="log-ts">${esc(entry.ts)}</span><span class="log-lvl">${esc(entry.level)}</span><span class="log-src">[${esc(entry.source || "System")}]</span><span class="log-msg">${esc(entry.message)}</span>`;
+  return div;
+}
+
+function renderAllConsoleLogs() {
+  const out = $("console-output");
+  if (!out) return;
+  out.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  for (const entry of state.logEntries) {
+    if (passesLogFilter(entry)) frag.appendChild(makeLogLineNode(entry));
+  }
+  out.appendChild(frag);
+  if ($("console-autoscroll") && $("console-autoscroll").checked) {
+    out.scrollTop = out.scrollHeight;
+  }
+}
+
+let _pollingLogs = false;
+async function pollConsoleLogs() {
+  if (_pollingLogs) return;
+  _pollingLogs = true;
+  try {
+    const res = await api(`/api/logs?since=${state.logSeq}&limit=400`);
+    const entries = (res && res.entries) || [];
+    if (res && typeof res.latest_seq === "number" && res.latest_seq > state.logSeq) {
+      state.logSeq = res.latest_seq;
+    }
+    if (entries.length) {
+      const out = $("console-output");
+      const frag = document.createDocumentFragment();
+      let newErrs = 0;
+      for (const e of entries) {
+        state.logEntries.push(e);
+        if (e.level === "ERROR") newErrs++;
+        if (passesLogFilter(e)) frag.appendChild(makeLogLineNode(e));
+      }
+      if (state.logEntries.length > 2000) {
+        state.logEntries = state.logEntries.slice(-2000);
+      }
+      if (out) {
+        out.appendChild(frag);
+        while (out.childElementCount > 2000) out.removeChild(out.firstElementChild);
+        if ($("console-autoscroll") && $("console-autoscroll").checked) {
+          out.scrollTop = out.scrollHeight;
+        }
+      }
+      if (newErrs > 0 && state.bottomTab !== "console") {
+        state.unreadErrors += newErrs;
+        updateConsoleErrBadge();
+      }
+    }
+  } catch (_) {
+    // Ignore transient polling errors
+  } finally {
+    _pollingLogs = false;
+  }
+}
+
+function startConsolePolling() {
+  pollConsoleLogs();
+  setInterval(pollConsoleLogs, 1200);
+}
+
 function bindLayoutToggles() {
   $("btn-toggle-sidebar").onclick = toggleSidebar;
   $("btn-toggle-bottom").onclick = toggleBottomPanel;
@@ -1816,6 +1961,34 @@ function bindLayoutToggles() {
     const sname = getCurrentScriptName();
     if (sname && state.lastPreviewLine !== null) renderPreviewFrame(sname, state.lastPreviewLine);
   };
+
+  document.querySelectorAll(".ptab[data-btab]").forEach((tabBtn) => {
+    tabBtn.onclick = () => switchBottomTab(tabBtn.dataset.btab, true);
+  });
+  if ($("console-filter")) {
+    $("console-filter").onchange = (e) => {
+      state.logFilter = e.target.value;
+      renderAllConsoleLogs();
+    };
+  }
+  if ($("btn-console-clear")) {
+    $("btn-console-clear").onclick = async () => {
+      await api("/api/logs/clear", { method: "POST" });
+      state.logEntries = [];
+      state.unreadErrors = 0;
+      updateConsoleErrBadge();
+      renderAllConsoleLogs();
+    };
+  }
+  if ($("btn-console-copy")) {
+    $("btn-console-copy").onclick = () => {
+      const txt = state.logEntries
+        .filter(passesLogFilter)
+        .map((e) => `${e.ts} [${e.level}] [${e.source}] ${e.message}`)
+        .join("\n");
+      copyTextToClipboard(txt || "(暂无日志)", "已复制控制台日志");
+    };
+  }
 
   document.querySelectorAll(".ab-btn[data-side]").forEach((btn) => {
     btn.onclick = () => {

@@ -331,7 +331,7 @@ class BootstrapWindow:
             text="请保持网络畅通（断点续传已启用，关闭窗口将安全终止当前子任务）",
             bg=C_BG,
             fg=C_MUTED,
-            font=("Microsoft YaHei UI", 8.5),
+            font=("Microsoft YaHei UI", 9),
             anchor="w",
         )
         self.lbl_footer.pack(side="left", fill="x", expand=True)
@@ -661,8 +661,30 @@ def main() -> None:
             print(f"[{'OK' if passed else 'MISSING'}] {name}")
         sys.exit(0 if ok else 1)
 
-    app = BootstrapWindow()
-    app.run()
+    try:
+        app = BootstrapWindow()
+        app.run()
+    except Exception:
+        import traceback
+
+        tb = traceback.format_exc()
+        err_log = REPO_ROOT / "cache" / "bootstrap_error.log"
+        try:
+            err_log.parent.mkdir(parents=True, exist_ok=True)
+            err_log.write_text(tb, encoding="utf-8")
+        except Exception:
+            pass
+        try:
+            import tkinter as tk
+            from tkinter import messagebox
+
+            r = tk.Tk()
+            r.withdraw()
+            messagebox.showerror("TRPG-Replay Studio 初始化窗口启动失败", f"{tb}\n\n已记录到：{err_log}")
+            r.destroy()
+        except Exception:
+            sys.stderr.write(tb + "\n")
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -3308,7 +3308,7 @@ async function checkTtsStatus() {
     const m = res.managed || {};
     $("tts-dot").className = `sb-dot ${online ? "online" : "offline"}`;
     if (online) {
-      const eng = res.loaded_engine || (m.state === "loading_model" ? "载入模型中..." : "就绪 (待载入)");
+      const eng = res.loaded_engine || (m.state === "loading_model" ? "载入模型中..." : "就绪 (按需动态加载)");
       const vram = (res.vram_allocated_gb !== null && res.vram_allocated_gb !== undefined) ? ` ${res.vram_allocated_gb}GB` : "";
       const readyList = (res.installed_engines || []).join(" / ") || "无可用推理包";
       $("tts-status-text").textContent = `TTS: ${eng}${vram}`;

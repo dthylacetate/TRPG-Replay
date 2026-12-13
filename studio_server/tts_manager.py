@@ -74,7 +74,7 @@ class ManagedTTSManager:
                 "last_error": self._last_error,
             }
 
-    def ensure_started_async(self, auto_warmup: bool = True) -> Dict[str, Any]:
+    def ensure_started_async(self, auto_warmup: bool = False) -> Dict[str, Any]:
         threading.Thread(
             target=self.ensure_started,
             kwargs={"auto_warmup": auto_warmup},
@@ -83,7 +83,7 @@ class ManagedTTSManager:
         ).start()
         return {"ok": True, "started": True}
 
-    def ensure_started(self, auto_warmup: bool = True) -> bool:
+    def ensure_started(self, auto_warmup: bool = False) -> bool:
         if os.environ.get("TRPG_DISABLE_AUTO_TTS", "0") == "1":
             return False
 
@@ -228,7 +228,7 @@ class ManagedTTSManager:
             except Exception as exc:
                 log_hub.emit(f"自动预载 {target_eng} 异常，尝试回退其他可用引擎: {exc}", level="WARN", source="LocalTTS")
 
-    def restart(self, auto_warmup: bool = True) -> None:
+    def restart(self, auto_warmup: bool = False) -> None:
         self.stop()
         time.sleep(0.4)
         self.ensure_started_async(auto_warmup=auto_warmup)

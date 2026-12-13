@@ -49,4 +49,5 @@ studio_server/ui_prefs.json
 # Rust build artifacts
 rust_core/target/
 rust_core/**/*.pyd
+rust_launcher/target/
 *.pdb

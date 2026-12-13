@@ -61,11 +61,10 @@ TRPG-Replay/
 
 ### 方式一：使用 Alpha Release 便携包（推荐）
 
-1. 在 Releases 页面下载 `TRPG-Replay-Studio-v0.1.2-alpha-win64.zip` 并解压到全英文/无特殊权限路径。
-2. 直接双击 **`TRPG-Replay Studio.bat`**（或先运行 **`setup_env.bat`**）：
-   - 首次启动会自动检测并一次性完整安装桌面环境 `.venv_app`（含预编译 Rust 内核）与**双引擎本地 TTS 环境 `.venv_tts`（同时内置 Qwen3-TTS 与 IndexTTS-2 全部推理依赖）**，无需任何手动二次安装；
-   - 环境就绪后自动弹出主程序，若 `models/` 尚无模型权重，软件会立即引导进入 **模型检测与下载向导**，选择 `ModelScope 魔搭` 一键高速下载并查看实时进度条；
-   - 下载完成后自动载入本地 TTS 引擎即可开始配音创作（单入口启动，全程无需手动分开开黑框）。
+1. 在 Releases 页面下载 `TRPG-Replay-Studio-v0.1.3-alpha-win64.zip` 并解压到全英文/无特殊权限路径。
+2. 直接双击 **`TRPG-Replay Studio.exe`**（需要本机已安装 Windows Python 3.10–3.13 且勾选 `tcl/tk`）：
+   - 首次启动会自动弹出**独立柔和白浅色初始化与下载窗口**，强制且一次性自动配置完成 `.venv_app`（含预编译 Rust 内核）、双引擎 `.venv_tts`（`Qwen3-TTS` + `IndexTTS-2`），以及全套 4 组本地离线权重（`Qwen3 Base`、`Qwen3 VoiceDesign`、`IndexTTS-2 主模型`、`IndexTTS-2 辅助模型`）并展示实时进度条与完整日志；
+   - 初始化与下载全部完成后，自动启动主程序桌面端（之后每次双击 `TRPG-Replay Studio.exe` 秒开直接进入主界面，本地 TTS 采用按需动态单槽加载，启动不占显存）。
 
 ### 方式二：从源码构建（开发者）
 

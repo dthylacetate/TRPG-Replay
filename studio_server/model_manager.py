@@ -87,11 +87,20 @@ def inspect_models(engine_runtimes: Optional[Dict[str, bool]] = None) -> Dict[st
         location = ""
 
         if mid == "indextts2":
-            if (
+            main_ok = (
                 (local_dir / "config.yaml").is_file()
                 and (local_dir / "gpt.pth").is_file()
                 and (local_dir / "s2mel.pth").is_file()
-            ):
+            )
+            aux = local_dir / "hf_cache"
+            aux_ok = (
+                (aux / "bigvgan" / "config.json").is_file()
+                and (aux / "bigvgan" / "bigvgan_generator.pt").is_file()
+                and (aux / "campplus_cn_common.bin").is_file()
+                and (aux / "semantic_codec_model.safetensors").is_file()
+                and (aux / "w2v-bert-2.0" / "model.safetensors").is_file()
+            )
+            if main_ok and aux_ok:
                 weights_installed = True
                 location = str(local_dir)
         else:
@@ -182,6 +191,9 @@ class ModelDownloadManager:
 
     def start_download(self, model_ids: List[str], source: str = "modelscope") -> Dict[str, Any]:
         valid_ids = [m for m in model_ids if any(c["id"] == m for c in MODEL_CATALOG)]
+        if "indextts2" in valid_ids and "indextts2_aux" not in valid_ids:
+            idx = valid_ids.index("indextts2") + 1
+            valid_ids.insert(idx, "indextts2_aux")
         if not valid_ids:
             return {"ok": False, "error": "请至少选择一个有效的 TTS 模型"}
         if source not in ("modelscope", "hf-mirror", "huggingface"):
@@ -239,7 +251,10 @@ class ModelDownloadManager:
             for q_idx, mid in enumerate(model_ids, 1):
                 if self._cancel_flag:
                     return
-                spec = next(c for c in MODEL_CATALOG if c["id"] == mid)
+                if mid == "indextts2_aux":
+                    spec = {"id": "indextts2_aux", "name": "IndexTTS-2 辅助模型", "dir_name": "IndexTTS-2/hf_cache"}
+                else:
+                    spec = next(c for c in MODEL_CATALOG if c["id"] == mid)
                 target_dir = MODELS_DIR / spec["dir_name"]
                 self._update(
                     queue_index=q_idx,
@@ -323,11 +338,11 @@ class ModelDownloadManager:
                     raise RuntimeError(f"{spec['name']} 下载失败: {err_msg}")
                 log_hub.emit(f"模型下载完成: {spec['name']} -> {target_dir}", level="INFO", source="ModelMgr")
 
-            self._update(phase="restarting", percent=100.0, message="模型下载完成，正在自动加载本地 TTS 服务...")
+            self._update(phase="restarting", percent=100.0, message="模型下载完成，正在重连本地 TTS 服务（按需动态加载）...")
             try:
                 from studio_server.tts_manager import tts_manager
 
-                tts_manager.restart(auto_warmup=True)
+                tts_manager.restart(auto_warmup=False)
             except Exception as exc:
                 log_hub.emit(f"自动重启 TTS 服务提示: {exc}", level="WARN", source="ModelMgr")
 

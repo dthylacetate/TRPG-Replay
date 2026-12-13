@@ -37,6 +37,12 @@ MODEL_SPECS: Dict[str, Dict[str, Any]] = {
         "ms_repo": "IndexTeam/IndexTTS-2",
         "hf_repo": "IndexTeam/IndexTTS-2",
     },
+    "indextts2_aux": {
+        "name": "IndexTTS-2 辅助模型 (w2v-bert / MaskGCT / CAMPPlus / BigVGAN)",
+        "dir_name": "IndexTTS-2/hf_cache",
+        "ms_repo": "",
+        "hf_repo": "",
+    },
 }
 
 USER_AGENT = "TRPG-Replay-Studio/0.1.0-alpha"
@@ -104,7 +110,51 @@ def _list_hf_tree(host: str, repo: str, sub_path: str = "", timeout: float = 20.
     return out
 
 
+def _list_indextts2_aux(source: str) -> List[Tuple[str, int, str]]:
+    """Build combined file list for IndexTTS-2 hf_cache/ auxiliary models with zero ModelScope 404."""
+    out: List[Tuple[str, int, str]] = []
+    hf_host = "https://huggingface.co" if source == "huggingface" else "https://hf-mirror.com"
+
+    # 1. w2v-bert-2.0 (ModelScope mirror when source=='modelscope', else HF/HF-Mirror)
+    if source == "modelscope":
+        for rel, sz, url in _list_modelscope("AI-ModelScope/w2v-bert-2.0"):
+            out.append((f"w2v-bert-2.0/{rel}", sz, url))
+        camp_files = [it for it in _list_modelscope("iic/speech_campplus_sv_zh-cn_16k-common") if it[0] == "campplus_cn_common.bin"]
+        for _rel, sz, url in camp_files:
+            out.append(("campplus_cn_common.bin", sz, url))
+    else:
+        for rel, sz, url in _list_hf_tree(hf_host, "facebook/w2v-bert-2.0"):
+            out.append((f"w2v-bert-2.0/{rel}", sz, url))
+        camp_files = [it for it in _list_hf_tree(hf_host, "funasr/campplus") if it[0] == "campplus_cn_common.bin"]
+        for _rel, sz, url in camp_files:
+            out.append(("campplus_cn_common.bin", sz, url))
+
+    # 2. MaskGCT semantic codec -> hf_cache/semantic_codec_model.safetensors (always HF/HF-Mirror)
+    maskgct_files = [
+        it for it in _list_hf_tree(hf_host, "amphion/MaskGCT", "semantic_codec")
+        if it[0] == "semantic_codec/model.safetensors"
+    ]
+    if not maskgct_files:
+        maskgct_files = [("semantic_codec/model.safetensors", 0, f"{hf_host}/amphion/MaskGCT/resolve/main/semantic_codec/model.safetensors")]
+    for _rel, sz, url in maskgct_files[:1]:
+        out.append(("semantic_codec_model.safetensors", sz, url))
+
+    # 3. BigVGAN -> hf_cache/bigvgan/{config.json, bigvgan_generator.pt} (always HF/HF-Mirror)
+    bv_all = _list_hf_tree(hf_host, "nvidia/bigvgan_v2_22khz_80band_256x")
+    bv_map = {rel: (sz, url) for rel, sz, url in bv_all}
+    for fname in ("config.json", "bigvgan_generator.pt"):
+        if fname in bv_map:
+            sz, url = bv_map[fname]
+        else:
+            sz, url = 0, f"{hf_host}/nvidia/bigvgan_v2_22khz_80band_256x/resolve/main/{fname}"
+        out.append((f"bigvgan/{fname}", sz, url))
+
+    return out
+
+
 def list_remote_files(model_id: str, source: str) -> List[Tuple[str, int, str]]:
+    if model_id == "indextts2_aux":
+        return _list_indextts2_aux(source)
     spec = MODEL_SPECS[model_id]
     if source == "modelscope":
         return _list_modelscope(spec["ms_repo"])

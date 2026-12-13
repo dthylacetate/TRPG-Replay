@@ -202,8 +202,8 @@ def main() -> None:
         print("[TRPG-Replay Studio] Backend failed to start within timeout.", file=sys.stderr)
         sys.exit(1)
 
-    # Automatically start local TTS backend inside unified IDE lifecycle (non-blocking)
-    tts_manager.ensure_started_async()
+    # Automatically start local TTS backend inside unified IDE lifecycle (on-demand dynamic VRAM loading)
+    tts_manager.ensure_started_async(auto_warmup=False)
 
     api = DesktopAPI()
     url = f"http://127.0.0.1:{port}/"

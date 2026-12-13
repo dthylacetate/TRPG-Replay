@@ -1,0 +1,14 @@
+[package]
+name = "trpg_replay_studio"
+version = "0.1.3"
+edition = "2021"
+
+[[bin]]
+name = "trpg_replay_studio"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+codegen-units = 1

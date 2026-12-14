@@ -121,6 +121,33 @@ class DesktopAPI:
         finally:
             self._dialog_lock.release()
 
+    def save_zip_as(self, default_name: str = "project_bundle.zip", start_dir: Optional[str] = None) -> Optional[str]:
+        import webview
+        from studio_server.log_hub import log_hub
+
+        if not self._window or not self._dialog_lock.acquire(blocking=False):
+            return None
+        try:
+            if not default_name.lower().endswith(".zip"):
+                default_name += ".zip"
+            res = self._window.create_file_dialog(
+                webview.SAVE_DIALOG,
+                directory=self._default_dir(start_dir),
+                save_filename=default_name,
+                file_types=("完整工程压缩包 (*.zip)", "所有文件 (*.*)"),
+            )
+            if not res:
+                return None
+            path_str = str(res[0] if isinstance(res, (list, tuple)) else res)
+            if not path_str.lower().endswith(".zip"):
+                path_str += ".zip"
+            return path_str
+        except Exception as exc:
+            log_hub.emit(f"导出完整工程压缩包对话框异常: {exc}", level="ERROR", source="Desktop")
+            return None
+        finally:
+            self._dialog_lock.release()
+
     def pick_folder(self, start_dir: Optional[str] = None) -> Optional[str]:
         import webview
         from studio_server.log_hub import log_hub

@@ -25,7 +25,7 @@ import shutil
 import zipfile
 from pathlib import Path
 
-DEFAULT_VERSION = "v0.1.4-alpha"
+DEFAULT_VERSION = "v0.1.5-alpha"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 FORBIDDEN_WEIGHT_EXTS = {".pth", ".safetensors", ".bin", ".pt", ".ckpt", ".onnx"}
@@ -44,13 +44,14 @@ Alpha 便携包默认不包含数 GB 级别的本地 TTS 模型权重。
 - IndexTTS-2/                      (IndexTTS-2 强演技情绪解耦)
 """
 
-RELEASE_NOTES_MD = """# TRPG-Replay Studio v0.1.4-alpha Release Notes
+RELEASE_NOTES_MD = """# TRPG-Replay Studio v0.1.5-alpha Release Notes
 
-## Highlights (v0.1.4-alpha)
-- **Built-in Skill Pack Integration (`rplgen-studio` + `rplgen-polish`)**: Embedded the official 回声工坊 skill rules into `skills/`, Agent Director system prompt, and interactive manual, plus a new `check_script_polish` MCP tool & static structural checker.
-- **New Built-in Sample Project《坏消息 · 暴风雨前夜》**: CoC 7e opening scenario (~100 dialogue lines) in dual-script mode (`01_暴风雨前夜_直接预览` for zero-setup instant preview & `02_暴风雨前夜_待配音版` with `{*}` ready for local TTS + inline `#情绪`), complete with custom 1080p coastal manor backgrounds, transparent character sprites, urgent letter prop, and synthesized BGM/SE audio.
-- **Voice Binding, Character Editing & Pipeline Fixes**: Fixed character `voice_id` (`v.id`) persistence, auto-saved character tab edits without manual Save clicks, prevented custom voice creation from overwriting presets, fixed Windows CP936/GBK pipe encoding for Chinese paths in `render_worker`, and kept the bundled tutorial project clean.
-- **Native Windows Launcher (`TRPG-Replay Studio.exe`) & Hybrid Engine**: Zero-console single-click launcher with soft-light bootstrap wizard, on-demand dynamic TTS VRAM loading (`Qwen3-TTS` + `IndexTTS-2`), Python + Rust (`trpg_core 0.1.0`) parsing, and isolated `pygame` preview/export.
+## Highlights (v0.1.5-alpha)
+- **Keyboard-Driven RGL Autocomplete & Tab Completion**: Full `↑` / `↓` arrow-key navigation, `Enter` / `Tab` confirmation, `Esc` dismiss, caret-aligned floating popup, and Chinese IME composition protection; supports `[角色]`, `角色.差分`, `#情绪`, `<命令>`, all 15 `<set:...>` parameters & enums, media type filtering, and inline `{*}` / `{音效}` / transition effects.
+- **Automatic Workspace & Cache Sync**: Agent tool-calls now automatically reload updated scripts/characters/voices and display newly rendered preview frames without manual refresh; added disk modification polling (`/api/project/mtime`) for external MCP edits and cache-busted playback URLs.
+- **Complete Portable Project Bundle Export (`打包导出完整工程`)**: One-click export as a portable `.zip` or self-contained folder copying and relinking `config.Cover`, all 17 `MediaDef` path types (including wildcard frame sequences and external paths), script `sound_set` audio, and inline `<BGM>` files, optionally bundling `./assets/` and plain-text scripts (`EXPORT_MANIFEST.json` included).
+- **One-Click `{*}` Speech Marker Tools (`一键加 {*}`)**: Added toolbar & `项目(P)` menu actions to batch-add `{*}` markers to voiced dialogue lines, force-add to all dialogue lines, or clear pending/synthesized markers (matching original 回声工坊).
+- **Included Built-in Content**: Retains the official `rplgen-studio` + `rplgen-polish` skill pack,《坏消息 · 暴风雨前夜》dual-script sample project,《雾港钟楼》tutorial project, native `TRPG-Replay Studio.exe` launcher, and Rust `trpg_core 0.1.0`.
 """
 
 

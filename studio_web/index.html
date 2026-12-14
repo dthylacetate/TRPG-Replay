@@ -30,7 +30,8 @@
             <button data-action="import-template"><span>导入预设模板素材...</span><kbd></kbd></button>
             <button data-action="import-media"><span>导入图片/音频/字体素材...</span><kbd></kbd></button>
             <button data-action="import-scripts"><span>导入工程文件 (.rgl/.tsv/.txt)...</span><kbd></kbd></button>
-            <button data-action="export-scripts"><span>导出工程文件到目录...</span><kbd></kbd></button>
+            <button data-action="export-bundle"><span>打包导出完整工程 (.zip / 文件夹)...</span><kbd></kbd></button>
+            <button data-action="export-scripts"><span>仅导出纯文本脚本 (.rgl/.tsv/.txt)...</span><kbd></kbd></button>
           </div>
         </div>
         <div class="menu-item" data-menu="project">
@@ -39,6 +40,9 @@
             <button data-action="open-project-settings"><span>项目设置 (分辨率/帧率/图层)...</span><kbd></kbd></button>
             <button data-action="open-log-parser"><span>从跑团记录导入剧本 (海豹/QQ)</span><kbd></kbd></button>
             <div class="menu-sep"></div>
+            <button data-action="add-asterisk-marks"><span>一键给所有对话添加 {*} 语音标记</span><kbd></kbd></button>
+            <button data-action="remove-pending-asterisk"><span>一键移除待合成 {*} 标记</span><kbd></kbd></button>
+            <button data-action="remove-all-asterisk"><span>一键清除全部语音星标（含已合成）</span><kbd></kbd></button>
             <button data-action="synth-all"><span>一键合成当前剧本配音</span><kbd></kbd></button>
             <button data-action="audit-audio"><span>音频质量巡检 (QA)</span><kbd></kbd></button>
             <div class="menu-sep"></div>
@@ -133,7 +137,8 @@
           <button id="btn-tb-export" data-action="export-mp4"><span>导出 1080p MP4 视频</span><kbd>ffmpeg</kbd></button>
           <button id="btn-tb-prxml" data-action="export-pr-xml"><span>导出 Premiere Pro 工程 (.xml)</span><kbd>PR/SRT</kbd></button>
           <div class="menu-sep"></div>
-          <button data-action="export-scripts"><span>导出文本工程文件 (.rgl/.tsv)...</span><kbd></kbd></button>
+          <button data-action="export-bundle"><span>打包导出完整工程 (.zip / 文件夹)...</span><kbd>完整包</kbd></button>
+          <button data-action="export-scripts"><span>仅导出纯文本脚本 (.rgl/.tsv/.txt)...</span><kbd></kbd></button>
         </div>
       </div>
 
@@ -380,6 +385,7 @@
             <span id="script-meta-label" class="sub-meta"></span>
             <div class="sub-right">
               <button id="btn-script-play" class="vsc-btn sm" title="弹出原版实时预览窗口播放完整剧本 (F5)">播放预览</button>
+              <button id="btn-script-add-asterisk" class="vsc-btn sm" title="一键给当前剧本所有已配音角色的对话行添加 {*} 待合成语音标记">一键加 {*}</button>
               <button id="btn-script-audit" class="vsc-btn sm">音频质检</button>
               <button id="btn-script-synth" class="vsc-btn sm">一键合成</button>
               <button id="btn-script-save" class="vsc-btn sm primary">保存 RGL (Ctrl+S)</button>
@@ -963,6 +969,38 @@
         <button type="button" id="btn-mm-skip" class="vsc-btn">稍后再说（仅离线编辑）</button>
         <button type="button" id="btn-mm-cancel" class="vsc-btn danger hidden">取消下载</button>
         <button type="button" id="btn-mm-start" class="vsc-btn primary">开始下载选中模型</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Portable Full Project Export -->
+  <div class="modal-backdrop hidden" id="modal-export-bundle">
+    <div class="modal">
+      <div class="modal-header">
+        <span>打包导出完整工程 (.zip / 便携文件夹)</span>
+        <button class="icon-btn sm modal-close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="vd-notice">
+          将当前 <code>.rgpj</code> 工程连同剧本、媒体库与对话行中引用的<strong>全部背景、立绘、气泡、字体、BGM、音效及已合成语音</strong>一并打包复制并重链接为便携相对路径，他人打开即可原模原样预览与导出。
+        </div>
+        <label>导出形态</label>
+        <select id="eb-format">
+          <option value="zip" selected>完整工程压缩包 (.zip，推荐直接分享)</option>
+          <option value="folder">完整工程文件夹 (含 .rgpj 与全部素材目录)</option>
+        </select>
+        <label id="eb-path-lbl">保存路径 (.zip)</label>
+        <div class="input-with-btn">
+          <input id="eb-path" placeholder="选择导出压缩包路径或目标文件夹..." />
+          <button type="button" id="btn-eb-browse" class="vsc-btn sm">浏览...</button>
+        </div>
+        <label class="check-row"><input type="checkbox" id="eb-include-text" /> 同时附带导出纯文本脚本 (MediaObject.txt / CharactorTable.tsv / *.rgl)</label>
+        <label class="check-row"><input type="checkbox" id="eb-include-builtin" /> 将软件内置默认素材 (./assets/) 一并打包（跨版本完全独立）</label>
+        <div id="eb-status" class="muted small" style="margin-top:6px"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="vsc-btn modal-close">取消</button>
+        <button type="button" id="btn-eb-confirm" class="vsc-btn primary">开始打包导出</button>
       </div>
     </div>
   </div>

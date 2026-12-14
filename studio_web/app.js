@@ -19,8 +19,10 @@ const state = {
   projects: [],
   projectPath: null,
   project: null,
+  projectMtime: 0,
   voices: [],
   emotions: ["neutral", "happy", "angry", "sad", "panic", "whisper", "sarcastic", "serious"],
+  agentBusy: false,
   // Multi-tab workbench
   tabs: [],          // [{ id, kind: 'script'|'media'|'char'|'settings', title, key, subkey? }]
   activeTabId: null,
@@ -81,7 +83,7 @@ function toast(msg, type = "info", ms = 3200) {
 }
 
 async function api(url, opts = {}) {
-  const init = { headers: { "Content-Type": "application/json" }, ...opts };
+  const init = { cache: "no-store", headers: { "Content-Type": "application/json" }, ...opts };
   if (init.body && typeof init.body !== "string") init.body = JSON.stringify(init.body);
   const res = await fetch(url, init);
   if (!res.ok) {
@@ -224,6 +226,7 @@ async function boot() {
   bindVoiceDesignModal();
   bindModelManagerModal();
   bindNewProjectModal();
+  bindExportBundleModal();
   bindTemplatesModal();
   bindCopilotEvents();
 
@@ -257,6 +260,7 @@ async function boot() {
     updateAgentHint();
     checkTtsStatus();
     startConsolePolling();
+    startProjectWatcher();
 
     if (state.projects.length > 0) {
       await loadProject(state.projects[0].path);
@@ -295,13 +299,41 @@ async function refreshProjectList() {
 
 async function loadProject(path, keepTabs = false) {
   if (!path) return;
-  const res = await api(`/api/project?path=${encodeURIComponent(path)}`);
+  const activeBefore = getActiveTab();
+  const prevScroll = (keepTabs && activeBefore && activeBefore.kind === "script" && state.rglEditor)
+    ? (state.rglEditor.ta.scrollTop || 0)
+    : 0;
+
+  const res = await api(`/api/project?path=${encodeURIComponent(path)}&_t=${Date.now()}`, { cache: "no-store" });
   state.projectPath = res.project_path;
   state.project = res;
+  state.projectMtime = Number(res.project_mtime || 0);
   if (!keepTabs) {
     state.tabs = [];
     state.activeTabId = null;
     state.selectedLines.clear();
+  } else {
+    const scripts = res.scripts || {};
+    const charNames = new Set(
+      Object.entries(res.chartab || {}).map(([k, v]) => (v && v.Name) || k.split(".")[0])
+    );
+    state.tabs = state.tabs.filter((t) => {
+      if (t.kind === "script") return Object.prototype.hasOwnProperty.call(scripts, t.key);
+      if (t.kind === "char") return charNames.has(t.key);
+      return true;
+    });
+    if (state.activeTabId && !state.tabs.some((t) => t.id === state.activeTabId)) {
+      state.activeTabId = state.tabs.length ? state.tabs[0].id : null;
+    }
+    const curTab = getActiveTab();
+    if (curTab && curTab.kind === "script" && scripts[curTab.key]) {
+      const maxRows = (scripts[curTab.key].rows || []).length;
+      for (const ln of Array.from(state.selectedLines)) {
+        if (ln >= maxRows) state.selectedLines.delete(ln);
+      }
+    } else {
+      state.selectedLines.clear();
+    }
   }
   renderProjectSelector();
   renderExplorerTrees();
@@ -319,6 +351,11 @@ async function loadProject(path, keepTabs = false) {
   } else {
     renderTabs();
     renderActiveView();
+    const activeAfter = getActiveTab();
+    if (activeAfter && activeAfter.kind === "script" && state.rglEditor && prevScroll > 0) {
+      state.rglEditor.ta.scrollTop = prevScroll;
+      state.rglEditor.renderViewport(false);
+    }
   }
 }
 
@@ -702,7 +739,7 @@ function renderStoryboardRows(scriptName, rows, totalFiltered) {
     if (btnPlay) {
       btnPlay.onclick = (e) => {
         e.stopPropagation();
-        playAudioUrl(`/api/media?project_path=${encodeURIComponent(state.projectPath)}&ref=${encodeURIComponent(r.audio_ref)}`);
+        playAudioUrl(`/api/media?project_path=${encodeURIComponent(state.projectPath)}&ref=${encodeURIComponent(r.audio_ref)}&_t=${Date.now()}`);
       };
     }
 
@@ -764,9 +801,26 @@ function renderScriptView(scriptName) {
 
   // Sync virtual-scroll RGL editor
   if (state.rglEditor) {
-    const knownChars = Array.from(new Set(Object.keys(state.project.chartab || {}).map((k) => k.split(".")[0])));
-    const knownMedias = Object.keys(state.project.mediadef || {});
-    state.rglEditor.setCompletions(knownChars, knownMedias);
+    const chartab = state.project.chartab || {};
+    const mediadef = state.project.mediadef || {};
+    const knownChars = Array.from(new Set(Object.keys(chartab).map((k) => k.split(".")[0])));
+    const knownMedias = Object.keys(mediadef);
+    const charSubtypes = {};
+    for (const [ck, cv] of Object.entries(chartab)) {
+      const cname = (cv && cv.Name) || ck.split(".")[0];
+      const sub = (cv && cv.Subtype) || ck.split(".")[1] || "default";
+      if (!charSubtypes[cname]) charSubtypes[cname] = [];
+      if (!charSubtypes[cname].includes(sub)) charSubtypes[cname].push(sub);
+    }
+    const mediaDetails = Object.entries(mediadef)
+      .filter(([, mv]) => mv && mv.type && mv.type !== "comment" && mv.type !== "blank")
+      .map(([name, mv]) => ({ name, type: mv.type }));
+    state.rglEditor.setCompletions(knownChars, knownMedias, {
+      charSubtypes,
+      mediaDetails,
+      emotions: state.emotions || [],
+      customColumns: state.project.custom_columns || [],
+    });
     if (state.rglEditor.getValue() !== (s.rgl_text || "")) {
       state.rglEditor.setValue(s.rgl_text || "", true);
     }
@@ -803,6 +857,7 @@ async function saveCurrentScript() {
       rows_truncated: !!res.rows_truncated,
       analysis: res.analysis || null,
     };
+    if (res.project_mtime) state.projectMtime = Number(res.project_mtime);
     renderScriptView(tab.key);
     renderExplorerTrees();
     toast(`已保存剧本「${tab.key}」`, "ok");
@@ -846,6 +901,86 @@ async function resynthLine(scriptName, lineIndex) {
     toast(`第 ${lineIndex} 行重抽完成 (${res.duration}s, seed=${seed})`, "ok");
   } catch (e) {
     toast(`重抽失败: ${e.message}`, "err");
+  }
+}
+
+async function runAsteriskMarks(action = "add", onlyVoiced = true) {
+  const sname = getCurrentScriptName();
+  if (!state.projectPath || !sname) return toast("请先打开一个剧本", "err");
+
+  if (action === "remove_all") {
+    const ok = await uiConfirm(
+      `确定清除剧本「${sname}」中所有待合成 {*} 与已合成的语音星标吗？`,
+      "清除全部语音星标",
+      true
+    );
+    if (!ok) return;
+  }
+
+  const activeTab = getActiveTab();
+  const rglText = (activeTab && activeTab.kind === "script" && activeTab.key === sname && state.rglEditor)
+    ? state.rglEditor.getValue()
+    : null;
+
+  try {
+    const res = await api("/api/project/script/asterisk_marks", {
+      method: "POST",
+      body: {
+        project_path: state.projectPath,
+        script_name: sname,
+        action,
+        only_voiced: onlyVoiced,
+        rgl_text: rglText,
+      },
+    });
+    state.project.scripts[sname] = {
+      rgl_text: res.rgl_text || "",
+      rows: res.rows || [],
+      rows_truncated: !!res.rows_truncated,
+      analysis: res.analysis || null,
+    };
+    if (res.project_mtime) state.projectMtime = Number(res.project_mtime);
+    renderScriptView(sname);
+    renderExplorerTrees();
+
+    if (action === "add") {
+      const addCnt = Number(res.add_count || 0);
+      const skipNoVoice = Number(res.skipped_no_voice_count || 0);
+      const missCnt = (res.missing_lines || []).length;
+      if (addCnt === 0 && onlyVoiced && (skipNoVoice > 0 || missCnt > 0)) {
+        const forceAll = await uiConfirm(
+          `没有新增 {*} 标记（跳过未配置音色 ${skipNoVoice} 句，未定义角色 ${missCnt} 行，已有标记 ${res.already_marked_count || 0} 句）。\n\n是否忽略音色配置限制，强行为全部未标记对话行添加 {*}？`,
+          "一键添加 {*} 标记",
+          false
+        );
+        if (forceAll) {
+          await runAsteriskMarks("add", false);
+          return;
+        }
+      }
+      if (addCnt > 0) {
+        const extras = [];
+        if (skipNoVoice > 0) extras.push(`跳过无音色 ${skipNoVoice} 句`);
+        if (missCnt > 0) extras.push(`未定义角色 ${missCnt} 行`);
+        toast(
+          `已添加 ${addCnt} 个 {*} 语音合成标记` + (extras.length ? `（${extras.join("，")}）` : ""),
+          missCnt > 0 ? "info" : "ok",
+          4500
+        );
+      } else {
+        toast(`未新增 {*} 标记（已有标记 ${res.already_marked_count || 0} 句）`, "info", 3500);
+      }
+    } else {
+      const rp = Number(res.removed_pending || 0);
+      const rv = Number(res.removed_voice || 0);
+      if (rp + rv === 0) {
+        toast("当前剧本中没有可移除的语音星标", "info");
+      } else {
+        toast(`已移除待合成 {*} ${rp} 个` + (rv > 0 ? `，已合成语音星标 ${rv} 个` : ""), "ok", 4000);
+      }
+    }
+  } catch (e) {
+    toast(`批量标记失败: ${e.message}`, "err", 5000);
   }
 }
 
@@ -1553,10 +1688,11 @@ async function saveCurrentMedia() {
   }
 
   try {
-    await api("/api/project/media/upsert", {
+    const res = await api("/api/project/media/upsert", {
       method: "POST",
       body: { project_path: state.projectPath, media_name: state.mediaSelectedKey, data: nextData },
     });
+    if (res && res.project_mtime) state.projectMtime = Number(res.project_mtime);
     state.project.mediadef[state.mediaSelectedKey] = nextData;
     toast(`已保存媒体「${state.mediaSelectedKey}」`, "ok");
     refreshMediaPreview(state.mediaSelectedKey, nextData);
@@ -1766,6 +1902,7 @@ async function saveCurrentChar(opts = {}) {
         speed: parseFloat($("cf-speed").value),
       },
     });
+    if (res && res.project_mtime) state.projectMtime = Number(res.project_mtime);
     if (state.project && state.project.chartab && res.key && res.entry) {
       state.project.chartab[res.key] = res.entry;
     }
@@ -1938,6 +2075,7 @@ async function saveCurrentSettings() {
         Zorder: $("sp-zorder").value.split(",").map((x) => x.trim()).filter(Boolean),
       };
       const res = await api("/api/project/config", { method: "POST", body: { project_path: state.projectPath, config: cfg } });
+      if (res && res.project_mtime) state.projectMtime = Number(res.project_mtime);
       state.project.config = res.config;
       updateStatusBar();
       await refreshProjectList();
@@ -2102,6 +2240,7 @@ function dispatchAction(act) {
     case "import-template": openTemplatesModal(); break;
     case "import-media": actionImportFiles("media"); break;
     case "import-scripts": actionImportFiles("scripts"); break;
+    case "export-bundle": openExportBundleModal(); break;
     case "export-scripts": actionExportFiles(); break;
     case "open-project-settings": openSettingsTab("project"); break;
     case "open-settings": openSettingsTab("project"); break;
@@ -2109,6 +2248,9 @@ function dispatchAction(act) {
     case "open-manual-commands": openManualTab("commands"); break;
     case "open-manual-sidebar": switchSidebar("manual"); break;
     case "open-log-parser": switchSidebar("logparser"); break;
+    case "add-asterisk-marks": runAsteriskMarks("add", true); break;
+    case "remove-pending-asterisk": runAsteriskMarks("remove_pending", true); break;
+    case "remove-all-asterisk": runAsteriskMarks("remove_all", true); break;
     case "synth-all": synthesizeCurrentScript(); break;
     case "audit-audio": auditCurrentScript(); break;
     case "play-preview": playCurrentScriptPreview(); break;
@@ -2355,6 +2497,43 @@ async function pollConsoleLogs() {
 function startConsolePolling() {
   pollConsoleLogs();
   setInterval(pollConsoleLogs, 1200);
+}
+
+let _checkingDiskMtime = false;
+async function checkProjectDiskChanged() {
+  if (
+    _checkingDiskMtime ||
+    document.hidden ||
+    !state.projectPath ||
+    state.agentBusy
+  ) {
+    return;
+  }
+  const activeTab = getActiveTab();
+  if (activeTab && activeTab.kind === "script" && state.rglEditor && state.project && state.project.scripts) {
+    const savedText = (state.project.scripts[activeTab.key] || {}).rgl_text || "";
+    if (state.rglEditor.getValue() !== savedText) {
+      return;
+    }
+  }
+  _checkingDiskMtime = true;
+  try {
+    const res = await api(`/api/project/mtime?path=${encodeURIComponent(state.projectPath)}&_t=${Date.now()}`, { cache: "no-store" });
+    const nextMtime = Number((res && res.mtime_ns) || 0);
+    if (nextMtime && state.projectMtime && nextMtime !== state.projectMtime) {
+      await loadProject(state.projectPath, true);
+      toast("检测到工程文件在外部已更新，工作区已自动刷新", "info", 3000);
+    }
+  } catch (_) {
+    // Ignore transient disk polling failures
+  } finally {
+    _checkingDiskMtime = false;
+  }
+}
+
+function startProjectWatcher() {
+  window.addEventListener("focus", () => checkProjectDiskChanged());
+  setInterval(checkProjectDiskChanged, 3500);
 }
 
 function bindLayoutToggles() {
@@ -2645,6 +2824,9 @@ function bindScriptEvents() {
   }
 
   $("btn-script-play").onclick = playCurrentScriptPreview;
+  if ($("btn-script-add-asterisk")) {
+    $("btn-script-add-asterisk").onclick = () => runAsteriskMarks("add", true);
+  }
   $("btn-script-save").onclick = saveCurrentScript;
   $("btn-script-synth").onclick = synthesizeCurrentScript;
   $("btn-script-audit").onclick = auditCurrentScript;
@@ -3283,6 +3465,106 @@ function bindNewProjectModal() {
   };
 }
 
+function openExportBundleModal() {
+  if (!state.projectPath) return toast("请先打开一个工程", "err");
+  const projName = ((state.project && state.project.config && state.project.config.Name) || "project")
+    .replace(/[\\/:*?"<>|]/g, "_");
+  $("eb-format").value = "zip";
+  $("eb-path-lbl").textContent = "保存路径 (.zip)";
+  $("eb-path").placeholder = `例如 F:\\Exports\\${projName}_完整工程.zip`;
+  $("eb-path").value = "";
+  $("eb-status").textContent = "";
+  $("modal-export-bundle").classList.remove("hidden");
+}
+
+function bindExportBundleModal() {
+  const fmtSel = $("eb-format");
+  const pathInp = $("eb-path");
+  const pathLbl = $("eb-path-lbl");
+  const statusEl = $("eb-status");
+  if (!fmtSel) return;
+
+  fmtSel.onchange = () => {
+    const isZip = fmtSel.value === "zip";
+    pathLbl.textContent = isZip ? "保存路径 (.zip)" : "导出到目标文件夹";
+    pathInp.placeholder = isZip ? "选择完整工程 .zip 保存路径..." : "选择导出文件夹位置...";
+    pathInp.value = "";
+    statusEl.textContent = "";
+  };
+
+  $("btn-eb-browse").onclick = async () => {
+    if (!state.projectPath) return;
+    const isZip = fmtSel.value === "zip";
+    const projName = ((state.project && state.project.config && state.project.config.Name) || "project")
+      .replace(/[\\/:*?"<>|]/g, "_");
+    if (hasNativeDialog()) {
+      const picked = isZip
+        ? await window.pywebview.api.save_zip_as(`${projName}_完整工程.zip`, state.projectPath)
+        : await window.pywebview.api.pick_folder(state.projectPath);
+      if (picked) pathInp.value = picked;
+    } else {
+      toast("请在输入框中直接填写目标路径", "info");
+    }
+  };
+
+  $("btn-eb-confirm").onclick = async () => {
+    if (!state.projectPath) return toast("请先打开一个工程", "err");
+    const targetPath = pathInp.value.trim();
+    if (!targetPath) return toast("请先选择或填写导出路径", "err");
+
+    // Flush unsaved RGL script edits before bundling
+    const activeTab = getActiveTab();
+    if (activeTab && activeTab.kind === "script" && state.rglEditor && state.project && state.project.scripts) {
+      const savedText = (state.project.scripts[activeTab.key] || {}).rgl_text || "";
+      if (state.rglEditor.getValue() !== savedText) {
+        await saveCurrentScript();
+      }
+    }
+
+    const btn = $("btn-eb-confirm");
+    const prevTxt = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "打包中...";
+    statusEl.textContent = "正在扫描引用素材、复制文件并重链接工程路径...";
+    switchBottomTab("console", true);
+    try {
+      const res = await api("/api/project/export_bundle", {
+        method: "POST",
+        body: {
+          project_path: state.projectPath,
+          target_path: targetPath,
+          export_format: fmtSel.value,
+          include_builtin_assets: $("eb-include-builtin").checked,
+          include_text_scripts: $("eb-include-text").checked,
+        },
+      });
+      await pollConsoleLogs();
+      const sizeTxt = _fmtBytes(res.total_bytes || 0);
+      const miss = Number(res.missing_count || 0);
+      statusEl.textContent = miss
+        ? `导出完成：已复制 ${res.copied_count} 个素材 (${sizeTxt})，有 ${miss} 个缺失素材未打包（详情见输出日志）。`
+        : `导出成功：已复制全部 ${res.copied_count} 个素材 (${sizeTxt}) → ${res.output_path}`;
+      toast(
+        miss
+          ? `完整工程已导出（${res.copied_count} 素材，${miss} 缺失）`
+          : `完整工程导出成功（${res.copied_count} 个素材，${sizeTxt}）`,
+        miss ? "info" : "ok",
+        6000
+      );
+      if (!miss) {
+        $("modal-export-bundle").classList.add("hidden");
+      }
+    } catch (e) {
+      await pollConsoleLogs();
+      statusEl.textContent = `导出失败: ${e.message}`;
+      toast(`导出失败: ${e.message}`, "err", 6000);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prevTxt;
+    }
+  };
+}
+
 function bindTemplatesModal() {
   $("btn-tpl-import-confirm").onclick = async () => {
     if (!state.projectPath) return toast("请先打开一个工程", "err");
@@ -3648,13 +3930,29 @@ function updateChatContextBar() {
     : `上下文: ${sname || "当前工程"}`;
 }
 
+function _formatTraceArgs(rawArgs) {
+  if (!rawArgs || typeof rawArgs !== "object") return "{}";
+  const slim = {};
+  for (const [k, v] of Object.entries(rawArgs)) {
+    if (k === "project_path") continue;
+    if (typeof v === "string" && v.length > 80) {
+      slim[k] = `<${v.length} chars>`;
+    } else {
+      slim[k] = v;
+    }
+  }
+  return JSON.stringify(slim);
+}
+
 function appendChatMessage(role, text, traces = []) {
   const box = $("chat-messages");
   const div = document.createElement("div");
   div.className = `chat-msg ${role}`;
   let traceHtml = "";
   for (const t of traces || []) {
-    traceHtml += `<div class="tool-trace">↳ ${esc(t.tool)}(${esc(JSON.stringify(t.arguments || {}))})</div>`;
+    const tArgs = t.args !== undefined ? t.args : (t.arguments || {});
+    const statusMark = t.ok === false ? "✗ " : "";
+    traceHtml += `<div class="tool-trace">↳ ${statusMark}${esc(t.tool)}(${esc(_formatTraceArgs(tArgs))})</div>`;
   }
   div.innerHTML = `<div class="msg-role">${role === "user" ? "YOU" : "AGENT"}</div><div class="msg-body">${esc(text)}</div>${traceHtml}`;
   box.appendChild(div);
@@ -3668,12 +3966,31 @@ function bindCopilotEvents() {
     $("chat-messages").innerHTML = "";
   };
   const send = async () => {
+    if (state.agentBusy) return;
     const text = $("chat-input").value.trim();
     if (!text) return;
     $("chat-input").value = "";
     state.chatMessages.push({ role: "user", content: text });
     appendChatMessage("user", text);
+
+    state.agentBusy = true;
+    const sendBtn = $("btn-send-chat");
+    const prevBtnTxt = sendBtn ? sendBtn.textContent : "发送";
+    if (sendBtn) {
+      sendBtn.disabled = true;
+      sendBtn.textContent = "执行中...";
+    }
+
     try {
+      // Auto-flush unsaved RGL editor changes before Agent reads/edits the .rgpj on disk
+      const activeTab = getActiveTab();
+      if (activeTab && activeTab.kind === "script" && state.rglEditor && state.project && state.project.scripts) {
+        const savedText = (state.project.scripts[activeTab.key] || {}).rgl_text || "";
+        if (state.rglEditor.getValue() !== savedText) {
+          await saveCurrentScript();
+        }
+      }
+
       const res = await api("/api/agent/chat", {
         method: "POST",
         body: {
@@ -3683,15 +4000,56 @@ function bindCopilotEvents() {
           selected_lines: Array.from(state.selectedLines),
         },
       });
-      if (!res.ok) throw new Error(res.error || "调用失败");
+      const traces = res.tool_trace || res.tool_calls || [];
+
+      // Even if a later round failed, reload project if an earlier tool call already modified disk state
+      if ((res.project_mutated || traces.length > 0) && state.projectPath) {
+        await loadProject(state.projectPath, true);
+        if (res.voices_mutated) {
+          try {
+            const vr = await api("/api/voices");
+            state.voices = vr.voices || [];
+            renderVoiceSidebar();
+          } catch (_) {}
+        }
+      }
+      if (res.latest_preview_png) {
+        switchBottomTab("preview", true);
+        const img = $("preview-img");
+        if (img) {
+          img.src = `/api/file?path=${encodeURIComponent(res.latest_preview_png)}&t=${Date.now()}`;
+          img.style.display = "block";
+        }
+        if ($("preview-placeholder")) $("preview-placeholder").style.display = "none";
+        if ($("preview-meta")) $("preview-meta").textContent = "Agent 最新渲染帧";
+      }
+      await pollConsoleLogs();
+
+      if (!res.ok) {
+        if (traces.length) {
+          appendChatMessage("assistant", `错误: ${res.error || "调用失败"}`, traces);
+        }
+        throw new Error(res.error || "调用失败");
+      }
+
       const reply = res.reply || "";
       state.chatMessages.push({ role: "assistant", content: reply });
-      appendChatMessage("assistant", reply, res.tool_calls || []);
-      if ((res.tool_calls || []).length && state.projectPath) {
-        await loadProject(state.projectPath, true);
+      appendChatMessage("assistant", reply, traces);
+
+      if (res.project_mutated) {
+        const ms = (res.mutated_scripts || []).join("、");
+        toast(ms ? `Agent 已更新「${ms}」，工作区已自动刷新` : "Agent 已更新工程，工作区已自动刷新", "ok", 3500);
       }
     } catch (e) {
-      appendChatMessage("assistant", `错误: ${e.message}`);
+      if (!String(e.message || "").includes("调用失败")) {
+        appendChatMessage("assistant", `错误: ${e.message}`);
+      }
+    } finally {
+      state.agentBusy = false;
+      if (sendBtn) {
+        sendBtn.disabled = false;
+        sendBtn.textContent = prevBtnTxt;
+      }
     }
   };
   $("btn-send-chat").onclick = send;

@@ -331,6 +331,9 @@ def run_agent_chat(
 
     tool_trace: List[Dict[str, Any]] = []
     project_mutated = False
+    mutated_scripts: List[str] = []
+    mutated_characters: List[str] = []
+    voices_mutated = False
     latest_preview_png: Optional[str] = None
 
     for _round in range(max_rounds):
@@ -353,10 +356,26 @@ def run_agent_chat(
                     "ok": False,
                     "error": f"模型接口返回 HTTP {resp.status_code}: {resp.text[:300]}",
                     "tool_trace": tool_trace,
+                    "tool_calls": tool_trace,
+                    "project_mutated": project_mutated,
+                    "mutated_scripts": mutated_scripts,
+                    "mutated_characters": mutated_characters,
+                    "voices_mutated": voices_mutated,
+                    "latest_preview_png": latest_preview_png,
                 }
             data = resp.json()
         except Exception as exc:
-            return {"ok": False, "error": f"请求模型失败: {exc}", "tool_trace": tool_trace}
+            return {
+                "ok": False,
+                "error": f"请求模型失败: {exc}",
+                "tool_trace": tool_trace,
+                "tool_calls": tool_trace,
+                "project_mutated": project_mutated,
+                "mutated_scripts": mutated_scripts,
+                "mutated_characters": mutated_characters,
+                "voices_mutated": voices_mutated,
+                "latest_preview_png": latest_preview_png,
+            }
 
         choice = (data.get("choices") or [{}])[0]
         msg = choice.get("message") or {}
@@ -367,7 +386,11 @@ def run_agent_chat(
                 "ok": True,
                 "reply": msg.get("content") or "",
                 "tool_trace": tool_trace,
+                "tool_calls": tool_trace,
                 "project_mutated": project_mutated,
+                "mutated_scripts": mutated_scripts,
+                "mutated_characters": mutated_characters,
+                "voices_mutated": voices_mutated,
                 "latest_preview_png": latest_preview_png,
             }
 
@@ -390,8 +413,19 @@ def run_agent_chat(
                 except Exception as exc:
                     result = {"ok": False, "error": str(exc)}
 
-            if fn_name in ("write_script", "upsert_character", "synthesize_script", "resynthesize_line", "audit_script_audio"):
+            is_ok = bool(result.get("ok", True)) if isinstance(result, dict) else True
+            if fn_name in ("write_script", "upsert_character", "synthesize_script", "resynthesize_line", "audit_script_audio") and is_ok:
                 project_mutated = True
+                if fn_name in ("write_script", "synthesize_script", "resynthesize_line", "audit_script_audio"):
+                    sname = args.get("script_name")
+                    if sname and sname not in mutated_scripts:
+                        mutated_scripts.append(str(sname))
+                elif fn_name == "upsert_character":
+                    cname = args.get("name")
+                    if cname and cname not in mutated_characters:
+                        mutated_characters.append(str(cname))
+            if fn_name == "design_voice" and is_ok:
+                voices_mutated = True
             if fn_name == "render_preview_frame" and isinstance(result, dict) and result.get("ok"):
                 latest_preview_png = result.get("output_png")
 
@@ -403,7 +437,7 @@ def run_agent_chat(
                 {
                     "tool": fn_name,
                     "args": args,
-                    "ok": bool(result.get("ok", True)) if isinstance(result, dict) else True,
+                    "ok": is_ok,
                     "summary": result_str[:300],
                 }
             )
@@ -419,6 +453,10 @@ def run_agent_chat(
         "ok": True,
         "reply": "已完成多轮工具调用（已达本轮最大步数上限）。",
         "tool_trace": tool_trace,
+        "tool_calls": tool_trace,
         "project_mutated": project_mutated,
+        "mutated_scripts": mutated_scripts,
+        "mutated_characters": mutated_characters,
+        "voices_mutated": voices_mutated,
         "latest_preview_png": latest_preview_png,
     }

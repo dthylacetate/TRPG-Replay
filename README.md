@@ -13,7 +13,7 @@
 - **⚡ Python + Rust 混合引擎 (`trpg_core 0.1.0`)**：
   - 使用 Rust (`PyO3` + `rayon`) 重写 RGL 剧本词法语法分析、稀疏时间轴构建、音频时长并发探测、检索与海豹骰/QQ 跑团日志解析。
   - 百万字超大剧本实测（1,050,207 字符 / 28,719 行）：RGL 解析 **~13 ms**、157 万帧稀疏时间轴编译 **~35 ms**、全文检索 **~9 ms**。
-  - 前端配备 **60fps 虚拟滚动 RGL 编辑器**（兼容中文输入法）、实时诊断红线提示、`Ctrl+F` 检索、`Ctrl+Space` 智能联想与右侧快捷工具条。
+  - 前端配备 **60fps 虚拟滚动 RGL 编辑器**（兼容中文输入法）、实时诊断红线提示、`Ctrl+F` 检索、**`Tab` / 方向键上下文智能补全**、一键 `{*}` 批量标记与右侧快捷工具条。
 - **🎙️ 100% 本地离线双引擎语音合成（单槽显存智能调度）**：
   - **Qwen3-TTS 1.7B (Base + VoiceDesign)**：自然高保真零样本音色克隆 + AI 文字捏新音色。
   - **IndexTTS-2 (FP16)**：强演技与情绪向量/参考音频解耦（惊恐、哭腔、愤怒、低语表现极佳）。
@@ -24,8 +24,8 @@
   - 非阻塞异步模态对话框替代原生弹窗。
 - **🚀 单入口开箱体验**：
   - 双击 `3_启动TRPG-Replay_IDE.bat`（或 Release 版 `TRPG-Replay Studio.bat`）即可单入口启动：**自动托管本地 TTS 服务**；首次打开自动检测本地模型权重，缺失时弹出向导提供 **ModelScope / HF-Mirror / HuggingFace 断点续传 + 实时进度条下载**；已有模型时自动静默拉起并预载默认 TTS 引擎。
-- **🎬 完整回声工坊工程兼容 & 视频/PR 导出**：
-  - 完整兼容 `.rgpj` 工程格式，支持全部 17 种 `MediaDef` 媒体子类、`CharTable` 差分角色与语音配置、本地 `templates/` 预设模板库一键导入、原版 `PreviewDisplay` 实时播放预览（`F5`）、**1080p MP4 一键导出**与 **Premiere Pro (.prproj.xml)** 工程导出。
+- **🎬 完整回声工坊工程兼容 & 便携打包/视频/PR 导出**：
+  - 完整兼容 `.rgpj` 工程格式，支持全部 17 种 `MediaDef` 媒体子类、`CharTable` 差分角色与语音配置、本地 `templates/` 预设模板库一键导入、原版 `PreviewDisplay` 实时播放预览（`F5`）、**完整便携工程打包导出（`.zip`/文件夹，含全部引用的立绘/背景/音频并自动重链接）**、**1080p MP4 一键导出**与 **Premiere Pro (.prproj.xml)** 工程导出。
 - **🤖 内置 Agent + 17 个 MCP 工具 + 完整 RGL 操作手册**：
   - 支持接入任意 OpenAI 兼容 LLM 接口在右侧栏辅助标注 `#情绪`、重抽台词、质检音频、执行导出，也可直接将 `trpg_mcp/server.py` 挂载到外部 IDE/Agent（见 `mcp_config.example.json`）。
 
@@ -61,7 +61,7 @@ TRPG-Replay/
 
 ### 方式一：使用 Alpha Release 便携包（推荐）
 
-1. 在 Releases 页面下载 `TRPG-Replay-Studio-v0.1.4-alpha-win64.zip` 并解压到全英文/无特殊权限路径。
+1. 在 Releases 页面下载 `TRPG-Replay-Studio-v0.1.5-alpha-win64.zip` 并解压到全英文/无特殊权限路径。
 2. 直接双击 **`TRPG-Replay Studio.exe`**（需要本机已安装 Windows Python 3.10–3.13 且勾选 `tcl/tk`）：
    - 首次启动会自动弹出**独立柔和白浅色初始化与下载窗口**，强制且一次性自动配置完成 `.venv_app`（含预编译 Rust 内核）、双引擎 `.venv_tts`（`Qwen3-TTS` + `IndexTTS-2`），以及全套 4 组本地离线权重（`Qwen3 Base`、`Qwen3 VoiceDesign`、`IndexTTS-2 主模型`、`IndexTTS-2 辅助模型`）并展示实时进度条与完整日志；
    - 初始化与下载全部完成后，自动启动主程序桌面端（之后每次双击 `TRPG-Replay Studio.exe` 秒开直接进入主界面，本地 TTS 采用按需动态单槽加载，启动不占显存）。

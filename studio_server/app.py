@@ -398,6 +398,14 @@ class ExportFilesReq(BaseModel):
     target_dir: str
 
 
+class ExportBundleReq(BaseModel):
+    project_path: str
+    target_path: str
+    export_format: str = "zip"  # "zip" or "folder"
+    include_builtin_assets: bool = False
+    include_text_scripts: bool = False
+
+
 class SaveScriptReq(BaseModel):
     project_path: str
     script_name: str
@@ -419,6 +427,14 @@ class RenameScriptReq(BaseModel):
     project_path: str
     old_name: str
     new_name: str
+
+
+class AsteriskMarksReq(BaseModel):
+    project_path: str
+    script_name: str
+    action: str = "add"  # "add" | "remove_pending" | "remove_all"
+    only_voiced: bool = True
+    rgl_text: Optional[str] = None
 
 
 class UpsertCharReq(BaseModel):
@@ -612,6 +628,13 @@ class AgentChatReq(BaseModel):
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _get_file_mtime_ns(p: Path) -> int:
+    try:
+        return int(p.stat().st_mtime_ns)
+    except Exception:
+        return 0
 
 
 def _load_rgpj(project_path: str) -> tuple[Path, Dict[str, Any]]:
@@ -1011,6 +1034,15 @@ def api_list_projects() -> Dict[str, Any]:
     return {"ok": True, "projects": found}
 
 
+@app.get("/api/project/mtime")
+def api_project_mtime(path: str = Query(...)) -> Dict[str, Any]:
+    proj_file = Path(path).expanduser().resolve()
+    if not proj_file.is_file():
+        raise HTTPException(status_code=404, detail=f"Project not found: {proj_file}")
+    st = proj_file.stat()
+    return {"ok": True, "mtime_ns": int(st.st_mtime_ns), "size": int(st.st_size)}
+
+
 @app.get("/api/project")
 def api_get_project(path: str = Query(...)) -> Dict[str, Any]:
     proj_file, data = _load_rgpj(path)
@@ -1061,6 +1093,7 @@ def api_get_project(path: str = Query(...)) -> Dict[str, Any]:
     return {
         "ok": True,
         "project_path": str(proj_file),
+        "project_mtime": _get_file_mtime_ns(proj_file),
         "config": cfg,
         "chartab": chartab,
         "custom_columns": custom_cols,
@@ -1158,7 +1191,7 @@ def api_update_config(req: UpdateConfigReq) -> Dict[str, Any]:
         cfg["Zorder"] = [x.strip() for x in cfg["Zorder"].split(",") if x.strip()]
     data["config"] = cfg
     _save_rgpj(proj_file, data)
-    return {"ok": True, "config": cfg}
+    return {"ok": True, "config": cfg, "project_mtime": _get_file_mtime_ns(proj_file)}
 
 
 @app.post("/api/project/import_files")
@@ -1291,7 +1324,7 @@ def api_import_files(req: ImportFilesReq) -> Dict[str, Any]:
                 summary.append(f"导入剧本文件 [{sname}]: {len(best_obj.struct)} 行")
 
     _save_rgpj(proj_file, data)
-    return {"ok": True, "summary": summary}
+    return {"ok": True, "summary": summary, "project_mtime": _get_file_mtime_ns(proj_file)}
 
 
 @app.post("/api/project/export_files")
@@ -1324,6 +1357,50 @@ def api_export_files(req: ExportFilesReq) -> Dict[str, Any]:
     return {"ok": True, "target_dir": str(out_dir), "files": exported}
 
 
+@app.post("/api/project/export_bundle")
+def api_export_bundle(req: ExportBundleReq) -> Dict[str, Any]:
+    """Export a complete portable project bundle (.zip or folder) containing .rgpj and all referenced assets."""
+    from studio_server.project_exporter import export_project_bundle
+
+    t0 = time.time()
+    log_hub.emit(
+        f"开始完整打包导出工程（格式={req.export_format}）：{req.project_path}",
+        level="INFO",
+        source="ExportBundle",
+    )
+    try:
+        res = export_project_bundle(
+            project_path=req.project_path,
+            target_path=req.target_path,
+            export_format=req.export_format,
+            include_builtin_assets=req.include_builtin_assets,
+            include_text_scripts=req.include_text_scripts,
+        )
+    except ValueError as exc:
+        log_hub.emit(f"完整工程导出校验失败：{exc}", level="WARN", source="ExportBundle")
+        raise HTTPException(status_code=400, detail=str(exc))
+    except FileNotFoundError as exc:
+        log_hub.emit(f"完整工程导出失败：{exc}", level="ERROR", source="ExportBundle")
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        log_hub.emit(f"完整工程导出异常：{exc}\n{traceback.format_exc()}", level="ERROR", source="ExportBundle")
+        raise HTTPException(status_code=500, detail=f"完整工程导出失败: {exc}")
+
+    elapsed = time.time() - t0
+    log_hub.emit(
+        f"完整工程打包完成（耗时 {elapsed:.2f}s）：{res.get('output_path')} | 复制素材 {res.get('copied_count', 0)} 个 | 缺失 {res.get('missing_count', 0)} 个",
+        level="WARN" if res.get("missing_count") else "INFO",
+        source="ExportBundle",
+    )
+    for mf in (res.get("missing_files") or [])[:15]:
+        log_hub.emit(
+            f"  · 未找到引用素材：{mf.get('source')}（位于 {mf.get('context')}）",
+            level="WARN",
+            source="ExportBundle",
+        )
+    return res
+
+
 # ---------------------------------------------------------------------------
 # MediaDef CRUD Endpoints
 # ---------------------------------------------------------------------------
@@ -1335,7 +1412,7 @@ def api_upsert_media(req: UpsertMediaReq) -> Dict[str, Any]:
     mediadef = data.setdefault("mediadef", {})
     mediadef[req.media_name] = req.data
     _save_rgpj(proj_file, data)
-    return {"ok": True, "media_name": req.media_name, "data": req.data}
+    return {"ok": True, "media_name": req.media_name, "data": req.data, "project_mtime": _get_file_mtime_ns(proj_file)}
 
 
 @app.post("/api/project/media/delete")
@@ -1346,7 +1423,7 @@ def api_delete_media(req: DeleteMediaReq) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail=f"Media '{req.media_name}' not found")
     mediadef.pop(req.media_name)
     _save_rgpj(proj_file, data)
-    return {"ok": True, "deleted": req.media_name}
+    return {"ok": True, "deleted": req.media_name, "project_mtime": _get_file_mtime_ns(proj_file)}
 
 
 @app.post("/api/project/media/rename")
@@ -1359,7 +1436,7 @@ def api_rename_media(req: RenameMediaReq) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail=f"Media '{req.new_name}' already exists")
     mediadef[req.new_name] = mediadef.pop(req.old_name)
     _save_rgpj(proj_file, data)
-    return {"ok": True, "old_name": req.old_name, "new_name": req.new_name}
+    return {"ok": True, "old_name": req.old_name, "new_name": req.new_name, "project_mtime": _get_file_mtime_ns(proj_file)}
 
 
 # ---------------------------------------------------------------------------
@@ -1410,7 +1487,7 @@ def api_upsert_character(req: UpsertCharReq) -> Dict[str, Any]:
 
     chartab[key] = entry
     _save_rgpj(proj_file, data)
-    return {"ok": True, "key": key, "entry": entry}
+    return {"ok": True, "key": key, "entry": entry, "project_mtime": _get_file_mtime_ns(proj_file)}
 
 
 @app.post("/api/project/character/delete")
@@ -1429,7 +1506,7 @@ def api_delete_character(req: DeleteCharReq) -> Dict[str, Any]:
                 chartab.pop(k)
                 removed.append(k)
     _save_rgpj(proj_file, data)
-    return {"ok": True, "removed": removed}
+    return {"ok": True, "removed": removed, "project_mtime": _get_file_mtime_ns(proj_file)}
 
 
 @app.post("/api/project/character/rename")
@@ -1455,7 +1532,7 @@ def api_rename_character(req: RenameCharReq) -> Dict[str, Any]:
                 sec["Name"] = req.new_name
                 chartab[f"{req.new_name}.{sub}"] = sec
     _save_rgpj(proj_file, data)
-    return {"ok": True}
+    return {"ok": True, "project_mtime": _get_file_mtime_ns(proj_file)}
 
 
 # ---------------------------------------------------------------------------
@@ -1471,13 +1548,15 @@ def api_save_script(req: SaveScriptReq) -> Dict[str, Any]:
         rgl_text=req.rgl_text,
     )
     if res.get("ok"):
-        proj_data = json.loads(Path(req.project_path).read_text(encoding="utf-8"))
+        proj_p = Path(req.project_path).expanduser().resolve()
+        proj_data = json.loads(proj_p.read_text(encoding="utf-8"))
         chartab = proj_data.get("chartab", {})
         mediadef = proj_data.get("mediadef", {})
         fps = int((proj_data.get("config") or {}).get("frame_rate") or 30)
         known_chars = sorted({str(k).split(".", 1)[0] for k in chartab.keys()})
         known_medias = sorted(str(k) for k in mediadef.keys())
         res["analysis"] = rust_bridge.analyze_rgl(req.rgl_text, known_chars=known_chars, known_medias=known_medias, fps=fps)
+        res["project_mtime"] = _get_file_mtime_ns(proj_p)
         sstruct = proj_data.get("logfile", {}).get(req.script_name, {})
         if len(sstruct) <= 800:
             res["rows"] = _script_struct_to_rows(sstruct)
@@ -1500,7 +1579,7 @@ def api_new_script(req: NewScriptReq) -> Dict[str, Any]:
         rgl = RplGenLog(string_input=rgl_text)
     logfile[req.script_name] = rgl.struct
     _save_rgpj(proj_file, data)
-    return {"ok": True, "script_name": req.script_name, "rows": _script_struct_to_rows(rgl.struct)}
+    return {"ok": True, "script_name": req.script_name, "rows": _script_struct_to_rows(rgl.struct), "project_mtime": _get_file_mtime_ns(proj_file)}
 
 
 @app.post("/api/project/script/delete")
@@ -1511,7 +1590,7 @@ def api_delete_script(req: DeleteScriptReq) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail=f"Script '{req.script_name}' not found")
     logfile.pop(req.script_name)
     _save_rgpj(proj_file, data)
-    return {"ok": True, "deleted": req.script_name}
+    return {"ok": True, "deleted": req.script_name, "project_mtime": _get_file_mtime_ns(proj_file)}
 
 
 @app.post("/api/project/script/rename")
@@ -1524,7 +1603,122 @@ def api_rename_script(req: RenameScriptReq) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail=f"Script '{req.new_name}' already exists")
     logfile[req.new_name] = logfile.pop(req.old_name)
     _save_rgpj(proj_file, data)
-    return {"ok": True, "old_name": req.old_name, "new_name": req.new_name}
+    return {"ok": True, "old_name": req.old_name, "new_name": req.new_name, "project_mtime": _get_file_mtime_ns(proj_file)}
+
+
+@app.post("/api/project/script/asterisk_marks")
+def api_script_asterisk_marks(req: AsteriskMarksReq) -> Dict[str, Any]:
+    """Add {*} pending TTS markers to dialogue lines, or remove {*} / * markers (parity with original GUI_CodeView)."""
+    proj_file, data = _load_rgpj(req.project_path)
+    logfile = data.get("logfile") or {}
+    if req.script_name not in logfile:
+        raise HTTPException(status_code=404, detail=f"Script '{req.script_name}' not found")
+
+    action = (req.action or "add").strip().lower()
+    if action not in ("add", "remove_pending", "remove_all"):
+        raise HTTPException(status_code=400, detail=f"Unsupported action: {req.action}")
+
+    chartab = data.get("chartab") or {}
+    mediadef = data.get("mediadef") or {}
+    fps = int((data.get("config") or {}).get("frame_rate") or 30)
+
+    add_count = 0
+    already_marked_count = 0
+    skipped_no_voice_count = 0
+    removed_pending = 0
+    removed_voice = 0
+    missing_lines: List[int] = []
+
+    with mcp_mod._project_context(str(proj_file)):
+        try:
+            if req.rgl_text is not None:
+                rgl = RplGenLog(string_input=req.rgl_text)
+            else:
+                rgl = RplGenLog(dict_input=logfile[req.script_name])
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"剧本解析失败: {exc}")
+
+        for idx, sec in rgl.struct.items():
+            if not isinstance(sec, dict) or sec.get("type") != "dialog":
+                continue
+            sset = sec.setdefault("sound_set", {})
+            if action == "add":
+                if "{*}" in sset or "*" in sset:
+                    already_marked_count += 1
+                    continue
+                c0 = (sec.get("charactor_set") or {}).get("0") or {}
+                cname = str(c0.get("name", "")).strip()
+                csub = str(c0.get("subtype", "default")).strip() or "default"
+                main_key = f"{cname}.{csub}"
+                if main_key not in chartab:
+                    if str(idx).isdigit():
+                        missing_lines.append(int(idx) + 1)
+                    if not req.only_voiced:
+                        sset["{*}"] = {"sound": None, "time": None}
+                        add_count += 1
+                else:
+                    voice_val = str((chartab[main_key] or {}).get("Voice", "NA") or "NA").strip()
+                    if (not req.only_voiced) or (voice_val.upper() != "NA" and voice_val != ""):
+                        sset["{*}"] = {"sound": None, "time": None}
+                        add_count += 1
+                    else:
+                        skipped_no_voice_count += 1
+            else:
+                if "{*}" in sset:
+                    sset.pop("{*}", None)
+                    removed_pending += 1
+                if action == "remove_all" and "*" in sset:
+                    sset.pop("*", None)
+                    removed_voice += 1
+
+        exported_text = rgl.export()
+        # Re-parse exported text to ensure line indices and struct stay completely consistent
+        rgl_clean = RplGenLog(string_input=exported_text)
+        sstruct = rgl_clean.struct
+
+    logfile[req.script_name] = sstruct
+    data["logfile"] = logfile
+    _save_rgpj(proj_file, data)
+
+    known_chars = sorted({str(k).split(".", 1)[0] for k in chartab.keys()})
+    known_medias = sorted(str(k) for k in mediadef.keys())
+    analysis = rust_bridge.analyze_rgl(exported_text, known_chars=known_chars, known_medias=known_medias, fps=fps)
+    if len(sstruct) <= 800:
+        rows = _script_struct_to_rows(sstruct)
+        rows_truncated = False
+    else:
+        sl = rust_bridge.get_storyboard_slice(exported_text, offset=0, limit=300, query="", filter_mode="all", fps=fps)
+        rows = sl.get("rows", [])
+        rows_truncated = True
+
+    if action == "add":
+        log_hub.emit(
+            f"剧本「{req.script_name}」一键添加 {{*}}：新增 {add_count} 句，已有 {already_marked_count} 句，跳过无音色 {skipped_no_voice_count} 句，未定义角色 {len(missing_lines)} 行",
+            level="INFO",
+            source="ScriptTools",
+        )
+    else:
+        log_hub.emit(
+            f"剧本「{req.script_name}」移除星标：移除待合成 {{*}} {removed_pending} 句，已合成语音星标 {removed_voice} 句",
+            level="INFO",
+            source="ScriptTools",
+        )
+
+    return {
+        "ok": True,
+        "action": action,
+        "add_count": add_count,
+        "already_marked_count": already_marked_count,
+        "skipped_no_voice_count": skipped_no_voice_count,
+        "removed_pending": removed_pending,
+        "removed_voice": removed_voice,
+        "missing_lines": missing_lines,
+        "rgl_text": exported_text,
+        "rows": rows,
+        "rows_truncated": rows_truncated,
+        "analysis": analysis,
+        "project_mtime": _get_file_mtime_ns(proj_file),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -2282,6 +2476,7 @@ def api_import_template(req: ImportTemplateReq) -> Dict[str, Any]:
         "copied_dir": str(dst_media_dir),
         "added": count_add,
         "replaced": count_rep,
+        "project_mtime": _get_file_mtime_ns(proj_file),
         "message": f"已从模板「{tplt_name}」导入 {count_add} 个媒体对象" + (f"（更新 {count_rep} 个）" if count_rep else ""),
     }
 
@@ -2327,8 +2522,13 @@ def api_agent_chat(req: AgentChatReq) -> Dict[str, Any]:
         selected_lines=req.selected_lines,
     )
     if isinstance(res, dict):
-        for tc in res.get("tool_calls") or []:
-            log_hub.emit(f"Agent 调用工具 -> {tc.get('tool')}({json.dumps(tc.get('arguments') or {}, ensure_ascii=False)[:120]})", level="INFO", source="Agent")
+        for tc in (res.get("tool_trace") or res.get("tool_calls") or []):
+            tc_args = tc.get("args") if "args" in tc else (tc.get("arguments") or {})
+            log_hub.emit(
+                f"Agent 调用工具 -> {tc.get('tool')}({json.dumps(tc_args, ensure_ascii=False)[:140]})",
+                level="INFO" if tc.get("ok", True) else "WARN",
+                source="Agent",
+            )
         if not res.get("ok"):
             log_hub.emit(f"Agent 执行失败：{res.get('error')}", level="ERROR", source="Agent")
     return res
